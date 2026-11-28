@@ -14,30 +14,12 @@
 -- 非聚簇索引（普通索引）
 -- 单独维护索引结构，叶子节点存主键值
 -- 查询时先找索引，再回表查数据
-CREATE INDEX idx_name ON users(name);
+CREATE INDEX idx_name ON users(username);
 ```
-
-### 联合索引最左前缀原则
-
-配套库的订单表建了联合索引 `idx_user_created (user_id, created_at)`（建表语句见第 1 篇表设计）。最左前缀意味着：只有从最左列 `user_id` 开始的查询才用得上它。
-
-> 摘自 `code/MySQL 进阶/sql/explain-cases.sql`（在 MySQL 客户端逐条执行）
-
-```sql
--- ③ 联合索引最左前缀【命中】：user_id 等值 + created_at 范围
---    预期：走 idx_user_created，type = range（等值+范围都能用上联合索引）
-EXPLAIN SELECT * FROM orders WHERE user_id = 50000 AND created_at > '2024-01-01';
-
--- ④ 联合索引最左前缀【不命中】：跳过 user_id，只用 created_at
---    预期：idx_user_created 无法用于第二列，type = ALL（全表扫描）
-EXPLAIN SELECT * FROM orders WHERE created_at > '2024-01-01';
-```
-
-原因：联合索引相当于先按 `user_id` 排序，`user_id` 相同的再按 `created_at` 排序——跳过最左列，索引的有序性就帮不上忙了。
 
 ### EXPLAIN 分析慢查询
 
-任何拿不准的 SQL，先 EXPLAIN 一下（用例逐字来自配套清单，10 万行 users 数据可直接跑）：
+任何拿不准的 SQL，先 EXPLAIN 一下——不会实际执行，优化器把执行计划直接摆给你看（用例逐字来自配套清单，10 万行 users 数据可直接跑）：
 
 > 摘自 `code/MySQL 进阶/sql/explain-cases.sql`（在 MySQL 客户端逐条执行）
 
@@ -47,27 +29,150 @@ EXPLAIN SELECT * FROM orders WHERE created_at > '2024-01-01';
 EXPLAIN SELECT * FROM users WHERE email = 'user50000@example.com';
 ```
 
-重点关注：
+![image-20261127201740866](image-20261127201740866.png)
 
-| 字段 | 说明 |
-|------|------|
-| `type` | ALL（全表扫描）、ref（索引查找）、eq_ref（唯一索引） |
-| `rows` | 预估扫描行数，越小越好 |
-| `Extra` | Using index（覆盖索引）、Using filesort（需要排序） |
+- **id**：查询序号。id 相同从上往下执行；id 越大越先执行（子查询、派生表先跑）。
+- **select_type**：查询的类型。
+  - SIMPLE：简单查询，没有子查询和 UNION
+  - PRIMARY：最外层的查询
+  - SUBQUERY：WHERE / SELECT 里的子查询
+  - DERIVED：FROM 里的子查询（派生表）
+  - UNION / UNION RESULT：UNION 的成员查询及其合并结果
+- **table**：这一步访问的表名。
+- **partitions**：命中哪个分区；表没分区就是 NULL，可忽略。
+- **type**：访问类型，判断命中与否的**核心列**，常见枚举按性能从好到差：
+  - system：表只有一行（系统表），几乎见不到
+  - const：唯一索引等值命中，最多一行
+  - eq_ref：JOIN 时被驱动表走唯一索引，一对一
+  - ref：普通索引等值查找，可能命中多行
+  - range：索引范围扫描（`>`、`BETWEEN`、`IN`、`'x%'` 右模糊）
+  - index：扫整棵索引树，比 ALL 略好，本质仍是遍历
+  - ALL：全表扫描，没命中
+  - **性能排序：system > const > eq_ref > ref > range > index > ALL**，生产 SQL 至少要到 range
+- **possible_keys**：优化器认为可能用上的索引。有值但 `key` 为 NULL，说明"能用但没选"——多半是区分度低、回表成本高，优化器放弃走索引。
+- **key**：**实际用到的索引名**，命中与否的第一判据。NULL = 没走索引。
+- **key_len**：实际使用的索引字节数。联合索引靠它判断用到第几列：`idx_user_created` 用满两列的 key_len 明显大于只用 `user_id` 的。
+- **ref**：索引在和什么做比较，常量等值时显示 const，JOIN 时显示对端表的列。
+- **rows**：预估扫描行数，越小越好；接近全表行数 = 没命中。
+- **filtered**：条件过滤后剩余行的百分比，100% 表示 rows 全部满足。
+- **Extra**：附加信息，常见枚举：
+  - Using index：覆盖索引，不回表，最优
+  - Using index condition：索引下推（ICP），先在索引层过滤再回表
+  - Using where：服务层再过滤；和 ALL 同时出现就是"全表扫 + 逐行判断"
+  - Using filesort：额外排序，考虑让 ORDER BY 也走索引
+  - Using temporary：用了临时表（常见于 GROUP BY / DISTINCT），要优化
 
-不想一条条手工跑，`npm run explain` 会把 9 条典型用例的 `type / possible_keys / key / rows / filtered / Extra` 打成表格（脚本见文末配套代码）。
+一句话判断：**`key` 有值，且 `type` 不是 `ALL` / `index`，就是命中了。**
+
+### 联合索引最左前缀原则
+
+配套库的订单表建了联合索引 `idx_user_created (user_id, created_at)`（建表语句见第 1 篇表设计）。最左前缀意味着：只有从最左列 `user_id` 开始的查询才用得上它。拿上面的判读标准，验证正反两例：
+
+> 摘自 `code/MySQL 进阶/sql/explain-cases.sql`（在 MySQL 客户端逐条执行）
+
+```sql
+-- ③ 联合索引最左前缀【命中】：user_id 等值 + created_at 范围
+--    预期：key = idx_user_created，type = range（等值+范围都能用上联合索引）
+EXPLAIN SELECT * FROM orders WHERE user_id = 50000 AND created_at > '2024-01-01';
+
+-- ④ 联合索引最左前缀【不命中】：跳过 user_id，只用 created_at
+--    预期：key = NULL，type = ALL，rows 接近全表（全表扫描）
+EXPLAIN SELECT * FROM orders WHERE created_at > '2024-01-01';
+```
+
+![image-20261127201859404](image-20261127201859404.png)
+
+![image-20261127202019764](image-20261127202019764.png)
+
+### EXPLAIN 跑起来的结果
+
+`npm run explain` 批量跑 9 条典型用例，每条打印 `type / possible_keys / key / rows / filtered / Extra` 六列，console 输出如下：
+
+```text
+=== 等值查询：按 email 查找（唯一索引应命中） ===
+SQL: SELECT * FROM users WHERE email = 'user50000@example.com'
+┌─────────┬─────────┬───────────────┬────────────┬──────┬──────────┬───────┐
+│ (index) │ type    │ possible_keys │ key        │ rows │ filtered │ Extra │
+├─────────┼─────────┼───────────────┼────────────┼──────┼──────────┼───────┤
+│ 0       │ 'const' │ 'uq_email'    │ 'uq_email' │ 1    │ 100      │ ''    │
+└─────────┴─────────┴───────────────┴────────────┴──────┴──────────┴───────┘
+
+=== 范围查询：主键 id 区间（应走 PRIMARY，type=range） ===
+SQL: SELECT * FROM users WHERE id BETWEEN 1000 AND 2000
+┌─────────┬─────────┬───────────────┬───────────┬──────┬──────────┬───────────────┐
+│ (index) │ type    │ possible_keys │ key       │ rows │ filtered │ Extra         │
+├─────────┼─────────┼───────────────┼───────────┼──────┼──────────┼───────────────┤
+│ 0       │ 'range' │ 'PRIMARY'     │ 'PRIMARY' │ 1001 │ 100      │ 'Using where' │
+└─────────┴─────────┴───────────────┴───────────┴──────┴──────────┴───────────────┘
+
+=== 联合索引最左前缀【命中】：user_id 等值 + created_at 范围 ===
+SQL: SELECT * FROM orders WHERE user_id = 50000 AND created_at > '2024-01-01'
+┌─────────┬─────────┬────────────────────┬────────────────────┬──────┬──────────┬─────────────────────────┐
+│ (index) │ type    │ possible_keys      │ key                │ rows │ filtered │ Extra                   │
+├─────────┼─────────┼────────────────────┼────────────────────┼──────┼──────────┼─────────────────────────┤
+│ 0       │ 'range' │ 'idx_user_created' │ 'idx_user_created' │ 1    │ 100      │ 'Using index condition' │
+└─────────┴─────────┴────────────────────┴────────────────────┴──────┴──────────┴─────────────────────────┘
+
+=== 联合索引最左前缀【不命中】：只用 created_at，跳过 user_id ===
+SQL: SELECT * FROM orders WHERE created_at > '2024-01-01'
+┌─────────┬───────┬───────────────┬─────┬──────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys │ key │ rows │ filtered │ Extra         │
+├─────────┼───────┼───────────────┼─────┼──────┼──────────┼───────────────┤
+│ 0       │ 'ALL' │ ''            │ ''  │ 9774 │ 33.33    │ 'Using where' │
+└─────────┴───────┴───────────────┴─────┴──────┴──────────┴───────────────┘
+
+=== 覆盖索引：只查联合索引包含的列，无需回表 ===
+SQL: SELECT user_id, created_at FROM orders WHERE user_id = 50000
+┌─────────┬───────┬────────────────────┬────────────────────┬──────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys      │ key                │ rows │ filtered │ Extra         │
+├─────────┼───────┼────────────────────┼────────────────────┼──────┼──────────┼───────────────┤
+│ 0       │ 'ref' │ 'idx_user_created' │ 'idx_user_created' │ 1    │ 100      │ 'Using index' │
+└─────────┴───────┴────────────────────┴────────────────────┴──────┴──────────┴───────────────┘
+
+=== SELECT * 破坏覆盖：同样条件但查全列，需回表 ===
+SQL: SELECT * FROM orders WHERE user_id = 50000
+┌─────────┬───────┬────────────────────┬────────────────────┬──────┬──────────┬───────┐
+│ (index) │ type  │ possible_keys      │ key                │ rows │ filtered │ Extra │
+├─────────┼───────┼────────────────────┼────────────────────┼──────┼──────────┼───────┤
+│ 0       │ 'ref' │ 'idx_user_created' │ 'idx_user_created' │ 1    │ 100      │ ''    │
+└─────────┴───────┴────────────────────┴────────────────────┴──────┴──────────┴───────┘
+
+=== 函数作用在索引列：UPPER(email) 使 uq_email 失效 ===
+SQL: SELECT * FROM users WHERE UPPER(email) = 'USER50000@EXAMPLE.COM'
+┌─────────┬───────┬───────────────┬─────┬───────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys │ key │ rows  │ filtered │ Extra         │
+├─────────┼───────┼───────────────┼─────┼───────┼──────────┼───────────────┤
+│ 0       │ 'ALL' │ ''            │ ''  │ 99764 │ 100      │ 'Using where' │
+└─────────┴───────┴───────────────┴─────┴───────┴──────────┴───────────────┘
+
+=== 左模糊 like '%x'：前缀模糊使索引失效 ===
+SQL: SELECT * FROM users WHERE email LIKE '%example.com'
+┌─────────┬───────┬───────────────┬─────┬───────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys │ key │ rows  │ filtered │ Extra         │
+├─────────┼───────┼───────────────┼─────┼───────┼──────────┼───────────────┤
+│ 0       │ 'ALL' │ ''            │ ''  │ 99764 │ 11.11    │ 'Using where' │
+└─────────┴───────┴───────────────┴─────┴───────┴──────────┴───────────────┘
+
+=== 低区分度字段：status 无单列索引，全表扫描 ===
+SQL: SELECT * FROM users WHERE status = 1
+┌─────────┬───────┬───────────────┬─────┬───────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys │ key │ rows  │ filtered │ Extra         │
+├─────────┼───────┼───────────────┼─────┼───────┼──────────┼───────────────┤
+│ 0       │ 'ALL' │ ''            │ ''  │ 99764 │ 10       │ 'Using where' │
+└─────────┴───────┴───────────────┴─────┴───────┴──────────┴───────────────┘
+```
 
 ## MySQL 执行顺序
 
 ### SQL 语句的完整执行顺序
 
 ```sql
-SELECT   DISTINCT  列名       -- 5. 选择需要的列，去重
+SELECT   DISTINCT  列名       -- 6. 选择需要的列，去重
   FROM  表名                  -- 1. 确定数据来源
   JOIN  其他表   ON 条件       -- 2. 关联其他表
  WHERE  条件                  -- 3. 过滤行
  GROUP BY  列名               -- 4. 分组
-HAVING  分组条件              -- 6. 过滤分组
+HAVING  分组条件              -- 5. 过滤分组
  ORDER BY  列名               -- 7. 排序
  LIMIT  数量 OFFSET 偏移       -- 8. 分页
 ```
@@ -80,7 +185,7 @@ HAVING  分组条件              -- 6. 过滤分组
 
 **users 表（用户）**
 
-| id | name | email | created_at |
+| id | username | email | created_at |
 |:---|:---|:---|:---|
 | `INT` 主键自增 | `VARCHAR(50)` 非空 | `VARCHAR(100)` 非空 | `DATETIME` 默认当前时间 |
 
@@ -92,48 +197,50 @@ HAVING  分组条件              -- 6. 过滤分组
 
 #### 示例数据
 ```sql
-INSERT INTO users (id, name, email) VALUES
+INSERT INTO users (id, username, email) VALUES
   (1, '张三', 'zhangsan@example.com'),
   (2, '李四', 'lisi@example.com'),
   (3, '王五', 'wangwu@example.com');
 
 INSERT INTO orders (user_id, amount, status, created_at) VALUES
-  (1, 99.9, 'completed', '2024-01-15 10:00:00'),
-  (1, 199.0, 'completed', '2024-02-20 14:30:00'),
-  (1, 299.5, 'completed', '2024-03-10 09:15:00'),
-  (2, 59.9, 'completed', '2024-01-25 16:00:00'),
-  (2, 129.0, 'completed', '2024-02-18 11:00:00'),
-  (3, 499.0, 'completed', '2024-03-05 08:00:00');
+  (1, 99.9, 1, '2024-01-15 10:00:00'),
+  (1, 199.0, 1, '2024-02-20 14:30:00'),
+  (1, 299.5, 1, '2024-03-10 09:15:00'),
+  (2, 59.9, 1, '2024-01-25 16:00:00'),
+  (2, 129.0, 1, '2024-02-18 11:00:00'),
+  (3, 499.0, 1, '2024-03-05 08:00:00');
 ```
 
 #### 查询语句
 ```sql
--- 需求：统计每个用户的订单总额，只显示总金额超过 500 的用户，按金额降序 Top 10
+-- 需求：统计每个用户的订单总额，只显示总金额超过 100 的用户，按金额降序 Top 10
 SELECT
     u.id,
-    u.name,
+    u.username,
     COUNT(o.id) AS order_count,
     SUM(o.amount) AS total_amount
 FROM users u
 LEFT JOIN orders o ON o.user_id = u.id
-WHERE o.status = 'completed'          -- 只统计已完成的订单
+WHERE o.status = 1          -- 只统计已完成的订单
   AND o.created_at >= '2024-01-01'    -- 统计今年的数据
-GROUP BY u.id, u.name                 -- 按用户分组
-HAVING total_amount > 500             -- 过滤总金额 > 500 的用户
+GROUP BY u.id, u.username                 -- 按用户分组
+HAVING total_amount > 100             -- 过滤总金额 > 500 的用户
 ORDER BY total_amount DESC            -- 降序排列
 LIMIT 10;                             -- 取前 10 名
 ```
 
 **执行顺序拆解**：
 1. `FROM users u LEFT JOIN orders o` → 确定数据源，做关联
-2. `WHERE o.status = 'completed' AND o.created_at >= '2024-01-01'` → 过滤行
-3. `GROUP BY u.id, u.name` → 分组
+2. `WHERE o.status = 1 AND o.created_at >= '2024-01-01'` → 过滤行
+3. `GROUP BY u.id, u.username` → 分组
 4. `SELECT` 中的聚合函数 `COUNT(o.id)`、`SUM(o.amount)` → 逐组计算
-5. `HAVING total_amount > 500` → 过滤分组（注意：HAVING 在 GROUP BY 之后，WHERE 在之前）
+5. `HAVING total_amount > 100` → 过滤分组（注意：HAVING 在 GROUP BY 之后，WHERE 在之前）
 6. `ORDER BY total_amount DESC` → 排序
 7. `LIMIT 10` → 截取前 10 条
 
 > **WHERE 和 HAVING 的区别**：WHERE 在分组前过滤行，不能使用聚合函数；HAVING 在分组后过滤组，只能使用聚合函数或 GROUP BY 中的列。
+>
+> **为什么 HAVING 能用 SELECT 别名（如 `total_amount`）？** 这是 MySQL 对标准的扩展：聚合值在 GROUP BY 分组阶段已逐组算好，HAVING 引用别名只是把它解析回对应的聚合表达式。标准可移植写法是 `HAVING SUM(o.amount) > 500`（PostgreSQL 等严格数据库不允许用别名）。注意 **WHERE 不能用 SELECT 别名**——它真正先执行，MySQL 不做这个扩展。
 
 ### 生产场景：按月份统计销售额
 
@@ -143,17 +250,17 @@ LIMIT 10;                             -- 取前 10 名
 #### 示例数据
 ```sql
 INSERT INTO orders (user_id, amount, status, created_at) VALUES
-  (1, 599.0, 'completed', '2024-01-05 10:00:00'),
-  (2, 320.0, 'completed', '2024-01-15 14:30:00'),
-  (3, 780.0, 'completed', '2024-02-10 09:00:00'),
-  (1, 450.0, 'completed', '2024-02-20 11:00:00'),
-  (2, 1200.0, 'completed', '2024-03-05 08:30:00'),
-  (3, 650.0, 'completed', '2024-03-18 16:00:00');
+  (1, 599.0, 1, '2024-01-05 10:00:00'),
+  (2, 320.0, 1, '2024-01-15 14:30:00'),
+  (3, 780.0, 1, '2024-02-10 09:00:00'),
+  (1, 450.0, 1, '2024-02-20 11:00:00'),
+  (2, 1200.0, 1, '2024-03-05 08:30:00'),
+  (3, 650.0, 1, '2024-03-18 16:00:00');
 ```
 
 #### 查询语句
 ```sql
--- 需求：按月统计 2024 年各月销售额，并计算环比增长
+-- 需求：按月统计 2026 年各月销售额，并计算环比增长
 SELECT
     DATE_FORMAT(o.created_at, '%Y-%m') AS month,
     COUNT(DISTINCT o.id) AS order_count,
@@ -164,9 +271,9 @@ SELECT
         / LAG(SUM(o.amount)) OVER (ORDER BY DATE_FORMAT(o.created_at, '%Y-%m')) * 100, 2
     ) AS growth_rate
 FROM orders o
-WHERE o.created_at >= '2024-01-01'
-  AND o.created_at < '2025-01-01'
-  AND o.status = 'completed'
+WHERE o.created_at >= '2026-01-01'
+  AND o.created_at < '2027-01-01'
+  AND o.status = 1
 GROUP BY DATE_FORMAT(o.created_at, '%Y-%m')
 ORDER BY month;
 ```
@@ -175,25 +282,28 @@ ORDER BY month;
 
 ### EXISTS 与 IN
 
+- EXISTS ：子查询做**存在性判断**，返回布尔值（true/false），不返回数据集
+- IN：子查询返回一个结果集合，外层拿字段去匹配这个集合的值
+
 ```sql
 -- 查询：找出所有下过订单的用户（使用 EXISTS）
 -- 生产场景：运营需要给有消费记录的用户发优惠券
-SELECT id, name, email
+SELECT id, username, email
 FROM users u
 WHERE EXISTS (
     SELECT 1
     FROM orders o
     WHERE o.user_id = u.id
-      AND o.status = 'completed'
+      AND o.status = 1
 );
 
 -- 与 IN 的对比
-SELECT id, name, email
+SELECT id, username, email
 FROM users u
 WHERE u.id IN (
-    SELECT DISTINCT user_id
+    SELECT DISTINCT user_id // 注意这里的集合是user_id 才是两张表的id匹配
     FROM orders
-    WHERE status = 'completed'
+    WHERE status = 1
 );
 ```
 
@@ -210,7 +320,7 @@ WHERE u.id IN (
 ```sql
 -- 查询：每个用户的最新一笔订单
 -- 生产场景：用户中心展示订单列表，每个用户只显示最近一单
-SELECT u.name, o.id, o.amount, o.created_at
+SELECT u.username, o.id, o.amount, o.created_at
 FROM orders o
 JOIN users u ON u.id = o.user_id
 WHERE o.created_at = (
@@ -220,7 +330,7 @@ WHERE o.created_at = (
 );
 
 -- 现代表达式写法（MySQL 8.0+）
-SELECT u.name, o.id, o.amount, o.created_at
+SELECT u.username, o.id, o.amount, o.created_at
 FROM (
     SELECT *,
         ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC) AS rn
@@ -230,15 +340,25 @@ JOIN users u ON u.id = o.user_id
 WHERE o.rn = 1;
 ```
 
+**窗口函数写法逐片段解析：**
+
+| 片段 | 作用 |
+|------|------|
+| `ROW_NUMBER()` | 给每一行分配一个**连续且不重复**的序号：1、2、3……不管值是否相同，排名一定不同 |
+| `OVER (...)` | 定义"窗口"——ROW_NUMBER 在哪个范围内计算，是窗口函数的固定语法 |
+| `PARTITION BY user_id` | 把数据**按 user_id 切分成多个独立的小窗口**，每个用户的订单在各自窗口内独立编号，切到新用户时编号从 1 重新开始 |
+| `ORDER BY created_at DESC` | 窗口内的**排序规则**。DESC 表示最新（时间最大）的排第 1 |
+| `AS rn` | 给序号列起别名，外层才能用 `WHERE o.rn = 1` 过滤 |
+
 ### 生产案例：商品推荐
 
 #### 表结构
 
 **products 表（商品）**
 
-| id | name | price | category |
-|:---|:---|:---|:---|
-| `INT` 主键自增 | `VARCHAR(100)` 非空 | `DECIMAL(10,2)` 非空 | `VARCHAR(50)` 可空 |
+| id | name | price |
+|:---|:---|:---|
+| `INT` 主键自增 | `VARCHAR(100)` 非空 | `DECIMAL(10,2)` 非空 |
 
 **order_items 表（订单明细）**
 
@@ -248,12 +368,12 @@ WHERE o.rn = 1;
 
 #### 示例数据
 ```sql
-INSERT INTO products (id, name, price, category) VALUES
-  (1001, '无线蓝牙耳机', 199.0, '数码'),
-  (1002, '机械键盘', 399.0, '数码'),
-  (1003, 'USB-C 充电线', 29.9, '配件'),
-  (1004, '笔记本电脑支架', 89.0, '配件'),
-  (1005, '鼠标垫', 19.9, '配件');
+INSERT INTO products (id, name, price) VALUES
+  (1001, '无线蓝牙耳机', 199.0),
+  (1002, '机械键盘', 399.0),
+  (1003, 'USB-C 充电线', 29.9),
+  (1004, '笔记本电脑支架', 89.0),
+  (1005, '鼠标垫', 19.9);
 
 INSERT INTO order_items (order_id, product_id, quantity, price) VALUES
   (1, 1001, 1, 199.0),   -- 张三买了耳机
@@ -410,13 +530,13 @@ await conn.commit() // 提交即释放锁
 
 **users 表（用户，含余额）**
 
-| id | name | balance |
+| id | username | balance |
 |:---|:---|:---|
 | `INT` 主键自增 | `VARCHAR(50)` 非空 | `DECIMAL(10,2)` 非空 默认0 |
 
 #### 示例数据
 ```sql
-INSERT INTO users (id, name, balance) VALUES
+INSERT INTO users (id, username, balance) VALUES
   (1, '张三', 1000.0),
   (2, '李四', 500.0);
 ```
@@ -610,37 +730,37 @@ SELECT * FROM users WHERE created_at >= '2024-01-01'
     AND created_at < '2024-01-02';  -- 走索引
 
 -- 另一个常见例子：字符串函数
-SELECT * FROM users WHERE LEFT(name, 1) = '张';  -- 不走索引
+SELECT * FROM users WHERE LEFT(username, 1) = '张';  -- 不走索引
 
 -- 正确写法：LIKE 后缀模糊（走索引）
-SELECT * FROM users WHERE name LIKE '张%';  -- 走索引（前缀匹配）
+SELECT * FROM users WHERE username LIKE '张%';  -- 走索引（前缀匹配）
 ```
 
 ### 生产场景 3：LIKE 前缀模糊
 
 ```sql
 -- 索引失效：前缀模糊查询
-SELECT * FROM users WHERE name LIKE '%张三%';  -- 不走索引，全表扫描
-SELECT * FROM users WHERE name LIKE '%张三';    -- 不走索引，全表扫描
+SELECT * FROM users WHERE username LIKE '%张三%';  -- 不走索引，全表扫描
+SELECT * FROM users WHERE username LIKE '%张三';    -- 不走索引，全表扫描
 
 -- 走索引：后缀模糊（前缀匹配）
-SELECT * FROM users WHERE name LIKE '张三%';    -- 走索引
+SELECT * FROM users WHERE username LIKE '张三%';    -- 走索引
 
 -- 前缀模糊的替代方案
 -- 方案 1：搜索引擎（ES）—— 全文搜索场景
 -- 方案 2：MySQL 全文索引（FULLTEXT）
-CREATE FULLTEXT INDEX ft_name ON users(name);
-SELECT * FROM users WHERE MATCH(name) AGAINST('张三' IN BOOLEAN MODE);
+CREATE FULLTEXT INDEX ft_name ON users(username);
+SELECT * FROM users WHERE MATCH(username) AGAINST('张三' IN BOOLEAN MODE);
 ```
 
 ### 生产场景 4：OR 条件
 
 ```sql
 -- 索引失效：OR 条件中只要有一列没有索引，就不走索引
-SELECT * FROM users WHERE name = '张三' OR age = 25;  -- age 无索引 → 全表扫描
+SELECT * FROM users WHERE username = '张三' OR age = 25;  -- age 无索引 → 全表扫描
 
 -- 正确写法 1：UNION 替代 OR
-SELECT * FROM users WHERE name = '张三'
+SELECT * FROM users WHERE username = '张三'
 UNION
 SELECT * FROM users WHERE age = 25;
 
@@ -700,11 +820,11 @@ LIMIT 20;   -- 命中 (user_id, status) 等值，created_at 复用排序，几�
 | 误区 | 错误写法 | 为什么失效 | 正确做法 |
 |------|----------|-----------|----------|
 | 低区分度字段单独建索引 | `INDEX idx_status (status)`（status 只有几种值） | 优化器认为扫全表更快，索引几乎不被用 | 放进联合索引作左补充列，或用部分索引 |
-| `SELECT *` 破坏覆盖索引 | `SELECT * ... WHERE name=?` | 索引只覆盖 (name,id)，要回表取其他列 | 只查需要的列，让 `Using index` 生效 |
+| `SELECT *` 破坏覆盖索引 | `SELECT * ... WHERE username=?` | 索引只覆盖 (username,id)，要回表取其他列 | 只查需要的列，让 `Using index` 生效 |
 | 隐式类型转换 | `WHERE phone = 13800138000`（phone 是 VARCHAR） | MySQL 把列转数字，等价于对列用函数 | 保持类型一致：`phone = '13800138000'` |
 | 函数作用在索引列 | `WHERE DATE(created_at)='2024-01-01'` | 对列套函数，索引无法定位 | 改成范围：`created_at >= '2024-01-01' AND < '2024-01-02'` |
 | 运算作用在索引列 | `WHERE amount * 1.1 > 100` | 列参与运算，索引失效 | 改成 `WHERE amount > 100 / 1.1` |
-| 前缀模糊 `%x` | `WHERE name LIKE '%张'` | 左模糊无法利用 B-Tree 有序性 | 用后缀模糊 `LIKE '张%'`，或 FULLTEXT / ES |
+| 前缀模糊 `%x` | `WHERE username LIKE '%张'` | 左模糊无法利用 B-Tree 有序性 | 用后缀模糊 `LIKE '张%'`，或 FULLTEXT / ES |
 
 > 关键结论：索引失效的底层原因只有一个——**索引列在 WHERE 里被"改造"了（函数、运算、类型转换、模糊前缀），导致无法按原有序走 B-Tree**。写查询时脑子里要过一遍："这个列是不是原样出现在条件里？"
 
@@ -751,10 +871,10 @@ SELECT EXISTS(SELECT 1 FROM orders WHERE id > 1000000);  -- 比 COUNT 快得多
 
 ```sql
 -- 不推荐：查询所有列，可能用不到覆盖索引
-SELECT * FROM users WHERE name = '张三';
+SELECT * FROM users WHERE username = '张三';
 
 -- 推荐：只查需要的列，可以使用覆盖索引
-SELECT id, name FROM users WHERE name = '张三';
+SELECT id, username FROM users WHERE username = '张三';
 ```
 
 ### 合理使用索引覆盖
@@ -762,8 +882,8 @@ SELECT id, name FROM users WHERE name = '张三';
 当查询的列都在索引中时，不需要回表查询：
 
 ```sql
--- 如果 idx_name 索引包含 name 和 id
-SELECT id, name FROM users WHERE name = '张三';
+-- 如果 idx_name 索引包含 username 和 id
+SELECT id, username FROM users WHERE username = '张三';
 -- Extra 中会出现 "Using index"（覆盖索引）
 ```
 
@@ -794,7 +914,7 @@ INSERT INTO orders (user_id, amount, status, created_at)
 SELECT
     FLOOR(RAND() * 1000) + 1,
     ROUND(RAND() * 1000, 2),
-    'completed',
+    1,
     DATE_ADD('2024-01-01', INTERVAL FLOOR(RAND() * 365) DAY)
 FROM information_schema.tables AS t1
 CROSS JOIN information_schema.tables AS t2
