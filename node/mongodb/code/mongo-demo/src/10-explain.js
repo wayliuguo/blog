@@ -69,8 +69,8 @@ async function show(label, cursor) {
 
         // ---------- 2. 慢查询日志（profiling） ----------
         console.log('=== 2. 慢查询排查 ===')
-        // 启用慢查询日志
-        await db.setProfilingLevel(1, { slowms: 100 })
+        // 启用慢查询日志（驱动的 ProfilingLevel 用字符串：off / slow_only / all）
+        await db.setProfilingLevel('slow_only', { slowms: 100 })
         const level = await db.command({ profile: -1 })
         console.log(
             '  当前 profiling 级别 =',
@@ -99,7 +99,7 @@ async function show(label, cursor) {
         )
 
         console.log('  排查顺序：system.profile 找慢查询 → explain 看 stage/rows → 再决定是补索引还是改写法')
-        await db.setProfilingLevel(0)
+        await db.setProfilingLevel('off')
         console.log('  已把 profiling 关回 0 级')
     })
 })().catch(fail)

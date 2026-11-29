@@ -1,7 +1,5 @@
 # MySQL 基础
 
-> 本篇只讲概念，不挂配套代码、不造数据。把演示库跑起来、造演示数据见《MySQL 进阶》篇首「环境准备」；在 Node 里怎么用（mysql2 原生与 TypeORM）见《MySQL 操作篇》。
-
 ## 什么是关系型数据库
 
 关系型数据库将数据存储在**表（Table）**中，表之间通过**外键（Foreign Key）**建立关联。
@@ -52,8 +50,6 @@ SELECT * FROM users LIMIT 10 OFFSET 20; -- 第 21-30 条（分页）
 ```sql
 INSERT INTO users (email, username, status) VALUES ('zhangsan@example.com', '张三', 1);
 ```
-
-在程序里写 INSERT 时，值一律用 `?` 占位符交给驱动转义——为什么不把变量拼进 SQL，见《MySQL 操作篇》参数化查询一节。
 
 ### 更新（UPDATE）
 
@@ -187,11 +183,3 @@ LIMIT 10
 > 实际项目中，**大多数情况下适当反范式是可接受的**，以查询性能换取数据一致性。
 
 比如 `orders` 只存 `user_id`，要用户名得 JOIN 回 `users`，不冗余存用户名（守住范式）；要不要物理外键、要不要冗余字段，交给团队按查询压力与一致性要求权衡。
-
-## 下一步
-
-- 把演示库跑起来（Docker + 建库建表 + 造数）：《MySQL 进阶》篇首「环境准备」
-- 索引原理、事务与锁、查询优化：《MySQL 进阶》
-- 在 Node 里怎么用（mysql2 原生连接池 / TypeORM 全解）：《MySQL 操作篇》
-
----

@@ -7,7 +7,9 @@ const { withDb, fail } = require('./lib')
     await withDb(async db => {
         const users = db.collection('users')
         const orders = db.collection('orders')
-        await Promise.all([users.deleteMany({}), orders.deleteMany({})])
+        // dropCollection 而不是 deleteMany：别的脚本（如 05-model）在 users 上建过 email 唯一索引，
+        // deleteMany 清文档不清索引，本脚本只写 name 不写 email，两行 email=null 就会撞唯一索引
+        await Promise.all([db.dropCollection('users').catch(() => {}), db.dropCollection('orders').catch(() => {})])
 
         // 3 个用户 + 8 张订单：金额、状态、时间都造得能看出分组与关联的效果
         const inserted = await users.insertMany([{ name: '张三' }, { name: '李四' }, { name: '王五' }])

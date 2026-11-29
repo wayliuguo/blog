@@ -73,15 +73,20 @@ const Post = mongoose.model('Post', postSchema)
     )
 
     console.log('=== 4. 为什么条件里必须带 comments._id ===')
-    const missed = await Post.updateOne(
-        { _id: postId },
-        { $push: { 'comments.$.replies': { userId, userName, content: '这条会失败' } } }
-    )
-    console.log(
-        '  只给 _id 不给 comments._id 时 matchedCount =',
-        missed.matchedCount,
-        '（$ 定位不到数组元素，更新直接落空）'
-    )
+    // 新版服务端（7.0+）直接报错：$ 定位不到数组元素；旧版是 matchedCount=0 静默落空
+    try {
+        await Post.updateOne(
+            { _id: postId },
+            { $push: { 'comments.$.replies': { userId, userName, content: '这条会失败' } } }
+        )
+        console.log('  只给 _id 不给 comments._id：旧版服务端 matchedCount = 0（更新静默落空）')
+    } catch (e) {
+        console.log(
+            '  只给 _id 不给 comments._id 时服务端直接报错 →',
+            e.codeName || e.code,
+            '：$ 定位不到数组元素，$ 必须有条件里的 comments._id 作落点'
+        )
+    }
 
     await mongoose.disconnect()
 })().catch(async err => {

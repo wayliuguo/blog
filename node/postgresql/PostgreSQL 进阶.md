@@ -1,5 +1,25 @@
 # PostgreSQL 进阶
 
+## 环境准备
+
+全篇 SQL 都基于同一套演示库（五表电商小场景：用户 / 商品 / 订单 / 组织架构 / 异步任务），先跑下面三步把环境搭起来，之后每个小节的脚本都能直接对跑：
+
+```bash
+# ① 起容器（端口 5432，账号 postgres/postgres，启动时自动建库 pg_demo）
+docker run -d --name pg-demo -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=pg_demo -p 5432:5432 postgres:16-alpine
+
+# ② 建表 + 种子数据（五表一批导入）
+docker exec -i pg-demo psql -U postgres -d pg_demo -v ON_ERROR_STOP=1 -f - < "code/sql/00-schema.sql"
+
+# ③ 验证
+docker exec -it pg-demo psql -U postgres -d pg_demo -c "SELECT COUNT(*) FROM orders;"
+```
+
+两个注意点：
+
+- **中文与 pg_trgm**：官方 alpine 镜像的 locale 对中文全文检索不友好，`60-fulltext.sql` 里中文 trgm 模糊查询如果结果异常，属镜像 locale 限制，换本地 initdb（ICU locale）可解——文末「配套代码」给了命令。其余小节不受影响。
+- **顺序执行**：`00-schema.sql` 可重复执行（先 DROP 再建），跑偏了随时重来；`10`~`80` 各脚本相互独立，按小节按需执行。
+
 ## 隔离级别：PG 的默认档位比 MySQL 低一档
 
 | 维度 | MySQL InnoDB | PostgreSQL |
@@ -9,7 +29,7 @@
 | 写冲突行为 | 等待行锁 | REPEATABLE READ 下直接报 `could not serialize access` |
 | 真可串行化 | 没有（RR 靠间隙锁逼近） | SERIALIZABLE（SSI 实现） |
 
-> 摘自 `code/PostgreSQL 进阶/sql/10-txn-isolation.sql`（psql 逐条执行）
+> 摘自 `code/sql/10-txn-isolation.sql`（psql 逐条执行）
 
 ```sql
 -- ① 查看默认隔离级别：PG 默认 READ COMMITTED（MySQL 默认 REPEATABLE READ）
@@ -65,7 +85,7 @@ MySQL 的行锁只有 `FOR UPDATE` 一种姿势，PG 拆成了四档，按"锁�
 | `FOR UPDATE NOWAIT` | 不等，立即报错 | 快速失败，避免长事务排队 |
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/20-lock-skip-locked.sql
+-- 摘自 code/sql/20-lock-skip-locked.sql
 
 -- ① 行锁家族（都在事务里用，COMMIT/ROLLBACK 释放）
 BEGIN;
@@ -87,7 +107,7 @@ ROLLBACK;
 定时任务、消息通知这类轻量异步，PG 原生就能扛：多个 worker 并发抢任务，`SKIP LOCKED` 保证谁抢到谁处理，**互不阻塞、互不重复**。
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/20-lock-skip-locked.sql
+-- 摘自 code/sql/20-lock-skip-locked.sql
 
 -- ③ 生产场景：SKIP LOCKED 任务队列——多 worker 并发抢任务，互不阻塞、互不重复
 --    这是 PG 面试与生产双高频：比"轮询 + 状态位"少了竞态，比引入 MQ 少一个组件
@@ -118,7 +138,7 @@ SELECT id, status, locked_by FROM jobs ORDER BY id;
 和 MySQL 方案的差别：MySQL 里这套逻辑要 `SELECT ... FOR UPDATE` + `UPDATE` 两步（或乐观锁重试），PG 一条语句搞定；任务量大到单库写瓶颈时才需要升级到 MQ。另外，定时任务防重入还有一个不依赖行数据的武器：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/20-lock-skip-locked.sql
+-- 摘自 code/sql/20-lock-skip-locked.sql
 
 -- ④ advisory lock：与行数据无关的应用级锁（定时任务防重入常用）
 SELECT pg_try_advisory_lock(12345) AS got_lock;    -- true = 抢到；false = 被别的会话持有
@@ -131,7 +151,7 @@ SELECT pg_advisory_unlock(12345);                  -- 释放
 先看优化器怎么对待 `IN` 和 `EXISTS`：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/30-subquery.sql
+-- 摘自 code/sql/30-subquery.sql
 
 -- ① EXISTS vs IN：语义等价，看计划里谁走了索引
 EXPLAIN ANALYZE
@@ -151,7 +171,7 @@ WHERE EXISTS (
 和 MySQL 一样，`NOT IN` 遇到 NULL 是全 SQL 最阴的坑：子查询只要有一行 NULL，整个 `NOT IN` 返回空集，一行都不剩。**写成 `NOT EXISTS` 是肌肉记忆级的习惯**：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/30-subquery.sql
+-- 摘自 code/sql/30-subquery.sql
 
 -- ② NOT IN 的 NULL 坑（PG 与 MySQL 通用）
 SELECT * FROM users
@@ -165,7 +185,7 @@ WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.id AND o.amount > 9
 关联子查询和"买了又买"推荐这两个生产案例，PG 写法与《MySQL 进阶》几乎一致，只多一个 CTE 风格的偏好：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/30-subquery.sql
+-- 摘自 code/sql/30-subquery.sql
 
 -- ③ 关联子查询：外层每行触发一次内层求值
 SELECT p.name,
@@ -200,7 +220,7 @@ ORDER BY co_buy_count DESC;
 组织架构、评论楼中楼、分类树——凡是"表里存 `parent_id`，要查整棵树"的需求，MySQL 8.0 之前要应用层递归，PG 和 MySQL 8.0+ 都用 `WITH RECURSIVE`：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/40-cte-window.sql
+-- 摘自 code/sql/40-cte-window.sql
 
 -- ① 递归 CTE：组织架构树（面试高频）
 WITH RECURSIVE tree AS (
@@ -229,7 +249,7 @@ SELECT depth, id, name, path FROM tree ORDER BY depth, id;
 窗口函数**算不了 GROUP BY 之后的聚合结果**——这是新手最常见的报错来源。解法是经典两段式：先聚合成 CTE，再在聚合结果上开窗：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/40-cte-window.sql
+-- 摘自 code/sql/40-cte-window.sql
 
 -- ② 报表：按天统计销售额 + LAG 算环比
 --    窗口函数算不了 GROUP BY 之后的聚合值，先聚合成 CTE 再开窗（经典两段式）
@@ -254,7 +274,7 @@ ORDER BY day;
 再记两个 PG 特有的语法糖，MySQL 里同需求要绕窗口函数：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/40-cte-window.sql
+-- 摘自 code/sql/40-cte-window.sql
 
 -- ③ DISTINCT ON：PG 特有，"每组取一条"的最短写法
 --    MySQL 里同需求要用 ROW_NUMBER() 窗口，PG 一行搞定：每个分类取最贵的商品
@@ -282,7 +302,7 @@ ORDER BY category;
 订单表上亿行之后，B-Tree 再优化也是一整块大表。分区把表在物理上切开，查询裁剪、归档都变成轻操作：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/50-partition.sql
+-- 摘自 code/sql/50-partition.sql
 
 -- ① 建分区表：订单按月 RANGE 分区（生产大表标配）
 DROP TABLE IF EXISTS orders_part CASCADE;
@@ -310,7 +330,7 @@ CREATE TABLE orders_part_default PARTITION OF orders_part DEFAULT;
 插入与应用层完全透明——数据按分区键自动路由；查询只要带上分区键，计划就只扫对应分区：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/50-partition.sql
+-- 摘自 code/sql/50-partition.sql
 
 -- ② 插入自动路由：不用关心落到哪个分区
 INSERT INTO orders_part (user_id, product_id, amount, created_at)
@@ -344,7 +364,7 @@ WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01';
 先说清边界：**PG 内置分词器不认中文**（中文要装 zhparser 扩展，或者干脆上 ES）。所以中文场景的主力其实是 pg_trgm。
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/60-fulltext.sql
+-- 摘自 code/sql/60-fulltext.sql
 
 -- ① 英文全文检索：生成列 + GIN 索引
 ALTER TABLE products ADD COLUMN search tsvector
@@ -367,7 +387,7 @@ WHERE search @@ to_tsquery('english', 'usb | fast');
 中文模糊搜索用 pg_trgm——它把字符串切成三元组建倒排，**对中文完全可用**，且让前导通配的 `ILIKE` 也能走索引。但有一个实跑才暴露的坑：**pg_trgm 依赖数据库 locale 识别"字母"，`C` locale 下中文字符不算字母，三元组切不出来，相似度检索直接返回空**。Linux/Docker 用 `zh_CN.UTF-8`，Windows 用 ICU（`initdb --locale-provider=icu --icu-locale=zh-Hans-CN`）：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/60-fulltext.sql
+-- 摘自 code/sql/60-fulltext.sql
 
 -- ② pg_trgm：三元组模糊匹配，给 ILIKE '%关键词%' 提速（中文可用）
 -- ⚠️ 前提：数据库 locale 必须能识别中文字符（C locale 下中文不算"字母"，
@@ -396,7 +416,7 @@ ORDER BY sim DESC;
 MySQL 进阶里讲的三类失效（函数包裹、隐式转换、LIKE 前缀）在 PG 上的表现不完全一样——**PG 是强类型，隐式转换那类坑少一半，但函数包裹和 LIKE 前缀照旧**：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/70-index-fail.sql
+-- 摘自 code/sql/70-index-fail.sql
 
 -- ① 函数包裹索引列 → B-Tree 失效；用表达式索引解决
 EXPLAIN SELECT * FROM users WHERE upper(email) = 'ALICE@DEMO.COM';
@@ -423,7 +443,7 @@ EXPLAIN SELECT * FROM products WHERE name ILIKE '%支架%';
 PG 特有的两类"慢"，根源不在索引而在表本身：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/70-index-fail.sql
+-- 摘自 code/sql/70-index-fail.sql
 
 -- ③ 统计信息过期：估算行数偏差大，优化器选错计划
 --    大批量导入/删改后手动 ANALYZE（autovacuum 也会顺带做，但大导入后等不及）
@@ -445,7 +465,7 @@ WHERE relname IN ('products', 'orders', 'jobs');
 最后是调优心法，`ANALYZE, BUFFERS` 两个开关让计划自带真实耗时和缓存命中：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/70-index-fail.sql
+-- 摘自 code/sql/70-index-fail.sql
 
 -- ⑥ 调优心法（与 MySQL 进阶通用，PG 特有两条）
 -- 看计划：EXPLAIN (ANALYZE, BUFFERS) 比裸 EXPLAIN 多给真实耗时和缓存命中
@@ -458,7 +478,7 @@ SELECT o.*, p.name FROM orders o JOIN products p ON p.id = o.product_id WHERE o.
 《MySQL 进阶》用 `FOR UPDATE` 悲观锁讲过这个场景，PG 的解法多两样东西：`RETURNING` 和部分唯一索引。先看默认首选——**条件更新**，把"够不够"压进 WHERE，原子性由行锁保证：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/80-stock-guard.sql
+-- 摘自 code/sql/80-stock-guard.sql
 
 -- ① 条件更新（乐观方案，默认首选）：把"够不够"压进 WHERE，原子性由行锁保证
 UPDATE products SET stock = stock - 1
@@ -471,7 +491,7 @@ RETURNING stock;      -- RETURNING 拿扣减后的最新库存，省一次回读
 `RETURNING` 是 PG 对"改完还要回读"这类流程的直接回应：UPDATE/INSERT/DELETE 都能带回结果行，省一次网络往返。业务判断复杂时才上悲观锁：
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/80-stock-guard.sql
+-- 摘自 code/sql/80-stock-guard.sql
 
 -- ② FOR UPDATE 悲观锁：读-判-扣在同一个锁内（业务判断复杂时用）
 BEGIN;
@@ -493,7 +513,7 @@ CREATE UNIQUE INDEX idx_orders_pending_uniq
 幂等约束是防超卖的最后一道防线——前端重复点击、消息重复消费、接口重试，最后都撞在这把锁上。
 
 ```sql
--- 摘自 code/PostgreSQL 进阶/sql/80-stock-guard.sql
+-- 摘自 code/sql/80-stock-guard.sql
 
 INSERT INTO orders (user_id, product_id, qty, amount, status)
 VALUES (1, 2, 1, 399.00, 'pending');
@@ -544,29 +564,27 @@ try {
 }
 ```
 
-ORM 层的完整用法（TypeORM 实体与事务、Prisma 的对照写法）在框架篇展开：Express/Koa 项目实践用 `pg` 原生连接池，NestJS 基础篇的「数据库集成」讲 TypeORM 全解——见《数据库集成》。
+ORM 层的完整用法（TypeORM 实体映射、关联与 N+1、事务与迁移）见《PostgreSQL 操作篇》——与进阶篇共用同一套初始化数据。
 
 ## 配套代码
 
 | 脚本 | 内容 | 覆盖小节 |
 |------|------|----------|
-| `code/PostgreSQL 进阶/sql/00-schema.sql` | 演示库建表与种子数据 | 全篇前置 |
-| `code/PostgreSQL 进阶/sql/10-txn-isolation.sql` | 隔离级别查看、设置与双会话时序 | 隔离级别 |
-| `code/PostgreSQL 进阶/sql/20-lock-skip-locked.sql` | 行锁家族、NOWAIT、SKIP LOCKED 队列、advisory lock | 行锁家族 / 任务队列 |
-| `code/PostgreSQL 进阶/sql/30-subquery.sql` | EXISTS vs IN、NOT IN 的 NULL 坑、关联子查询、买了又买 | 子查询实战 |
-| `code/PostgreSQL 进阶/sql/40-cte-window.sql` | 递归 CTE、两段式报表、DISTINCT ON、FILTER | 递归 CTE / 报表两段式 / 语法糖 |
-| `code/PostgreSQL 进阶/sql/50-partition.sql` | 按月 RANGE 分区、自动路由、分区裁剪、DETACH 归档 | 分区表 |
-| `code/PostgreSQL 进阶/sql/60-fulltext.sql` | tsvector 生成列、pg_trgm 模糊与相似度 | 全文检索与模糊搜索 |
-| `code/PostgreSQL 进阶/sql/70-index-fail.sql` | 函数包裹失效、LIKE 前缀、统计信息、表膨胀、OR | 索引失效与调优 |
-| `code/PostgreSQL 进阶/sql/80-stock-guard.sql` | 条件更新、FOR UPDATE、部分唯一索引幂等 | 库存扣减防超卖 |
+| `code/sql/00-schema.sql` | 演示库建表与种子数据 | 全篇前置 |
+| `code/sql/10-txn-isolation.sql` | 隔离级别查看、设置与双会话时序 | 隔离级别 |
+| `code/sql/20-lock-skip-locked.sql` | 行锁家族、NOWAIT、SKIP LOCKED 队列、advisory lock | 行锁家族 / 任务队列 |
+| `code/sql/30-subquery.sql` | EXISTS vs IN、NOT IN 的 NULL 坑、关联子查询、买了又买 | 子查询实战 |
+| `code/sql/40-cte-window.sql` | 递归 CTE、两段式报表、DISTINCT ON、FILTER | 递归 CTE / 报表两段式 / 语法糖 |
+| `code/sql/50-partition.sql` | 按月 RANGE 分区、自动路由、分区裁剪、DETACH 归档 | 分区表 |
+| `code/sql/60-fulltext.sql` | tsvector 生成列、pg_trgm 模糊与相似度 | 全文检索与模糊搜索 |
+| `code/sql/70-index-fail.sql` | 函数包裹失效、LIKE 前缀、统计信息、表膨胀、OR | 索引失效与调优 |
+| `code/sql/80-stock-guard.sql` | 条件更新、FOR UPDATE、部分唯一索引幂等 | 库存扣减防超卖 |
 
-运行方式（按顺序执行，`60-fulltext.sql` 依赖 pg_trgm 扩展）：
+运行方式见篇首「环境准备」：容器起好后，`10`~`80` 各脚本按小节需要用 `docker exec -i pg-demo psql -U postgres -d pg_demo -v ON_ERROR_STOP=1 -f - < "code/sql/xx-xxx.sql"` 执行。
+
+若中文全文检索（`60-fulltext.sql`）受镜像 locale 限制，可改用本地 initdb（Windows 实测通过，ICU locale 让 pg_trgm 正确处理中文）：
 
 ```bash
-# 方式一：Docker 容器（注意镜像 locale 要支持中文，postgres 官方镜像默认 locale 对 pg_trgm 中文不友好）
-docker exec -i pg-demo psql -U postgres -d pg_demo -v ON_ERROR_STOP=0 -f - < "code/PostgreSQL 进阶/sql/00-schema.sql"
-
-# 方式二：本地 initdb（Windows 实测通过的方式，ICU locale 让 pg_trgm 正确处理中文）
 initdb -D data -U postgres --encoding=UTF8 --locale-provider=icu --icu-locale=zh-Hans-CN -A trust
 pg_ctl -D data -o "-p 5433" start
 # 建库 pg_demo 后逐个脚本执行

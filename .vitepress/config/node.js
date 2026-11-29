@@ -40,7 +40,8 @@ export default [
                 collapsed: false,
                 items: [
                     { text: 'PostgreSQL 基础', link: '/node/postgresql/PostgreSQL 基础' },
-                    { text: 'PostgreSQL 进阶', link: '/node/postgresql/PostgreSQL 进阶' }
+                    { text: 'PostgreSQL 进阶', link: '/node/postgresql/PostgreSQL 进阶' },
+                    { text: 'PostgreSQL 操作篇', link: '/node/postgresql/PostgreSQL 操作篇' }
                 ]
             },
             {
@@ -48,7 +49,8 @@ export default [
                 collapsed: false,
                 items: [
                     { text: 'MongoDB 基础', link: '/node/mongodb/MongoDB 基础' },
-                    { text: 'MongoDB 进阶', link: '/node/mongodb/MongoDB 进阶' }
+                    { text: 'MongoDB 进阶', link: '/node/mongodb/MongoDB 进阶' },
+                    { text: 'MongoDB 操作篇', link: '/node/mongodb/MongoDB 操作篇' }
                 ]
             },
             {
@@ -105,7 +107,10 @@ export default [
                         text: '专题与原理',
                         collapsed: true,
                         items: [
-                            { text: '认证进阶：双 Token 与多设备会话', link: '/node/NestJS 进阶/认证进阶-双Token与多设备会话' },
+                            {
+                                text: '认证进阶：双 Token 与多设备会话',
+                                link: '/node/NestJS 进阶/认证进阶-双Token与多设备会话'
+                            },
                             { text: 'IoC 与依赖注入原理', link: '/node/NestJS 进阶/IoC 与依赖注入原理' },
                             { text: 'NestJS 源码分析', link: '/node/NestJS 进阶/NestJS 源码分析' }
                         ]
@@ -152,9 +157,7 @@ export default [
             {
                 text: 'PM2',
                 collapsed: true,
-                items: [
-                    { text: 'PM2 进程管理', link: '/node/部署与运维/PM2/PM2 进程管理' }
-                ]
+                items: [{ text: 'PM2 进程管理', link: '/node/部署与运维/PM2/PM2 进程管理' }]
             },
             {
                 text: 'Docker',
@@ -167,9 +170,7 @@ export default [
             {
                 text: 'Nginx',
                 collapsed: true,
-                items: [
-                    { text: 'Nginx 反向代理与网关', link: '/node/部署与运维/Nginx/Nginx 反向代理与网关' }
-                ]
+                items: [{ text: 'Nginx 反向代理与网关', link: '/node/部署与运维/Nginx/Nginx 反向代理与网关' }]
             }
         ]
     }

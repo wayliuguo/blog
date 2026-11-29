@@ -1,12 +1,32 @@
 # MongoDB 进阶
 
+## 环境准备
+
+全篇脚本共用同一个 mongo-demo 工程（官方 `mongodb` 驱动 + Mongoose）。**多文档事务（`12-transaction.js`）要求副本集模式**，单节点 mongod 跑不了，所以用「单节点副本集」启动——这是本地开发跑事务的标准姿势：
+
+```bash
+# ① 启动单节点副本集（Docker 方式；本机二进制 mongod 亦等价：mongod --replSet rs0 --dbpath <路径>）
+docker run -d --name mongo-demo -p 27017:27017 mongo:7 --replSet rs0
+
+# ② 初始化副本集（只需一次，mongosh 里执行）
+docker exec -it mongo-demo mongosh --eval "rs.initiate()"
+
+# ③ 准备工程（在 code/mongo-demo 目录下）
+cp .env.example .env     # MONGO_URI=mongodb://localhost:27017/mongo_demo
+npm install
+```
+
+> 实测记录：本机网络拉不动 Docker Hub 镜像，实际用的是 MongoDB 官方 Windows zip 二进制（`mongod --replSet rs0 --dbpath data` + `mongosh --eval "rs.initiate()"`），对后续脚本零影响——连接串都是 `mongodb://localhost:27017/mongo_demo?replicaSet=rs0` 或单库直连。
+
+之后按小节跑脚本即可：`npm run index` / `explain` / `aggregate` / `tx` / `readpref` / `pagination`；每个脚本自造数、自清理，跑偏了重跑就行。
+
 ## 索引与查询优化
 
-> 本篇示例几乎都逐字摘自配套工程 `MongoDB 基础`（官方 `mongodb` 驱动 + Mongoose，见 `./code/MongoDB 基础/README.md`）。**本机没有 MongoDB 服务，需要连库的脚本均未实跑**；`readpref` 一段的枚举校验不连库，下方给出实测输出。唯一例外是「分片键常见坑点」——`sh.shardCollection(...)` 是 `mongosh` 的分片集群管理命令，驱动里没有对应 API，只能标为示意片段。
+> 本篇示例几乎都逐字摘自配套工程 `mongo-demo`（官方 `mongodb` 驱动 + Mongoose，见 `./code/mongo-demo/README.md`），**全部实跑验证过**；`readpref` 一段的枚举校验不连库，下方给出实测输出。唯一例外是「分片键常见坑点」——`sh.shardCollection(...)` 是 `mongosh` 的分片集群管理命令，驱动里没有对应 API，只能标为示意片段。
 
 ### 创建索引
 
-> 摘自 `./code/MongoDB 基础/src/09-index.js`（运行：`npm run index`）
+> 摘自 `./code/mongo-demo/src/09-index.js`（运行：`npm run index`）
 
 ```javascript
 // 单字段索引
@@ -21,11 +41,10 @@ await users.createIndex({ email: 1 }, { unique: true })
 
 `createIndex` 是**幂等**的：索引已存在时不会报错，直接返回索引名。索引不是白建的——每个索引都会拖慢写入、占内存，要按真实查询建。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ### 使用 explain() 分析查询
 
-> 摘自 `./code/MongoDB 基础/src/10-explain.js`（运行：`npm run explain`）
+> 摘自 `./code/mongo-demo/src/10-explain.js`（运行：`npm run explain`）
 
 ```javascript
 const plan = await users.find({ age: { $gt: 18 } }).explain('executionStats')
@@ -37,7 +56,6 @@ console.log('  executionStats.executionTimeMillis   =', plan.executionStats.exec
 
 `explain('executionStats')` 会**真跑一遍**查询再给你统计，所以它本身也有开销，别在线上对着大集合随手跑。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 重点关注：
 
@@ -51,7 +69,7 @@ console.log('  executionStats.executionTimeMillis   =', plan.executionStats.exec
 
 ### 慢查询优化
 
-> 摘自 `./code/MongoDB 基础/src/10-explain.js`（运行：`npm run explain`）
+> 摘自 `./code/mongo-demo/src/10-explain.js`（运行：`npm run explain`）
 
 ```javascript
 // 启用慢查询日志
@@ -61,7 +79,6 @@ const level = await db.command({ profile: -1 })
 
 级别 1 = 只记录慢查询、2 = 记录全部，`0` 则关闭；**关掉时 `system.profile` 这个集合会被一起删掉**，想留档要先把它导出来。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ## 聚合管道
 
@@ -69,7 +86,7 @@ const level = await db.command({ profile: -1 })
 
 ### 常用阶段
 
-> 摘自 `./code/MongoDB 基础/src/11-aggregate.js`（运行：`npm run aggregate`）
+> 摘自 `./code/mongo-demo/src/11-aggregate.js`（运行：`npm run aggregate`）
 
 ```javascript
 const topBuyers = await orders.aggregate([
@@ -92,11 +109,10 @@ const topBuyers = await orders.aggregate([
 
 阶段顺序很关键：`$match` 越靠前，后面要处理的数据越少（先用索引过滤，再分组）。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ### 常见聚合场景
 
-> 摘自 `./code/MongoDB 基础/src/11-aggregate.js`（运行：`npm run aggregate`）
+> 摘自 `./code/mongo-demo/src/11-aggregate.js`（运行：`npm run aggregate`）
 
 ```javascript
 // 按月份统计订单总额
@@ -131,13 +147,12 @@ const spent = await orders.aggregate([
 
 `$unwind` 会把 `$lookup` 产生的数组摊平：`$lookup` 后 `user` 是数组，`$unwind` 后才是对象。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ## 事务与原子性
 
 ### 多文档事务
 
-> 摘自 `./code/MongoDB 基础/src/12-transaction.js`（运行：`npm run tx`）
+> 摘自 `./code/mongo-demo/src/12-transaction.js`（运行：`npm run tx`）
 
 ```javascript
 // 一次下单要改两个文档：扣库存 + 建订单，中途失败必须整笔撤销
@@ -167,7 +182,6 @@ async function buy(userId, productId, amount) {
 
 会话把「扣库存 + 建订单」绑成一笔事务，中间任一步抛错就整体回滚。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 > MongoDB 4.0+ 支持多文档事务，但性能低于 MySQL 事务，建议只在必要时使用。**单机 mongod 起不了事务**——多文档事务要求副本集（或分片集群），脚本运行失败时驱动报的是环境限制，不是写法错。
 
@@ -198,7 +212,7 @@ Secondary（仲裁节点）→ 参与选举，不存储数据
 
 ### 生产场景：读写分离配置
 
-> 摘自 `./code/MongoDB 基础/src/13-read-preference.js`（运行：`npm run readpref`）
+> 摘自 `./code/mongo-demo/src/13-read-preference.js`（运行：`npm run readpref`）
 
 ```javascript
 // Node.js Mongoose 配置读写分离
@@ -285,7 +299,7 @@ sh.shardCollection('myapp.orders', { region: 1, created_at: 1 })
 
 ### 生产场景：跨分片分页查询
 
-> 摘自 `./code/MongoDB 基础/src/14-pagination.js`（运行：`npm run pagination`）
+> 摘自 `./code/mongo-demo/src/14-pagination.js`（运行：`npm run pagination`）
 
 ```javascript
 // 优化方案 1：查询条件带上分片键，能只查一个分片
@@ -300,7 +314,6 @@ await orders.find({ _id: { $gt: lastId } }).sort({ _id: 1 }).limit(10).toArray()
 
 问题在于：分页需要每个分片返回 N 条，客户端聚合再排序取前 N 条，分片越多、数据量越大性能越差；`skip` 越大越慢，因为服务端要先「数着跳过」的记录，分片集群下每个分片都得数一遍再汇总。条件里带上 `user_id`（分片键）就只路由到一个分片；不带 `skip` 的游标分页是范围查询，翻第 100 页和翻第 1 页一样快。统计报表结果不常变，第三种方案是直接缓存到 Redis。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ---
 
@@ -308,7 +321,7 @@ await orders.find({ _id: { $gt: lastId } }).sort({ _id: 1 }).limit(10).toArray()
 
 ### 常见索引失效场景
 
-> 摘自 `./code/MongoDB 基础/src/09-index.js`（运行：`npm run index`）
+> 摘自 `./code/mongo-demo/src/09-index.js`（运行：`npm run index`）
 
 ```javascript
 // 复合索引最左前缀原则和 MySQL 一样
@@ -339,11 +352,10 @@ await orders.find({
 
 脚本里紧跟着一批 `explain('executionStats')`，把上面每条结论逐个验证一遍——`$expr + $year` 那条会退化成 `COLLSCAN`，范围条件那条才回到 `IXSCAN`。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ### 覆盖索引优化
 
-> 摘自 `./code/MongoDB 基础/src/09-index.js`（运行：`npm run index`）
+> 摘自 `./code/mongo-demo/src/09-index.js`（运行：`npm run index`）
 
 ```javascript
 // 如果查询只需要索引中包含的字段，不需要回表
@@ -357,11 +369,10 @@ const coveredPlan = await orders
 
 脚本把「只查索引里的两列」与「同条件查全列」两种写法各跑一次 `explain`：前者 `totalDocsExamined = 0`（没回表读文档），后者带 `FETCH` 阶段、`totalDocsExamined` 等于命中行数。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ### 生产场景：慢查询排查
 
-> 摘自 `./code/MongoDB 基础/src/10-explain.js`（运行：`npm run explain`）
+> 摘自 `./code/mongo-demo/src/10-explain.js`（运行：`npm run explain`）
 
 ```javascript
 // 启用慢查询日志
@@ -380,7 +391,6 @@ const pendingPlan = await orders.find({ status: 'pending' }).explain('executionS
 
 排查顺序是：`system.profile` 找慢查询 → `explain` 看 `stage` / `rows` → 再决定是补索引还是改写法。`totalDocsExamined >> nReturned` 就说明扫描远多于返回，需要优化。
 
-（本机无 MongoDB 服务，以上脚本未实跑）
 
 ## 在 Node 里怎么用（速览）
 
@@ -401,23 +411,23 @@ ProductSchema.index({ name: 1 }, { unique: true })
 ProductSchema.index({ createdAt: 1, status: 1 })   // 复合索引
 ```
 
-Mongoose 全解（模型、关联、事务）见 NestJS 项目三（MongoDB 版）。
+Mongoose 全解（连接管理、Schema 与模型、关联 populate、事务）见《MongoDB 操作篇》——与进阶篇共用 mongo-demo 的同一套数据实跑。
 
 ## 配套代码
 
-本篇的示例在仓库 `node/mongodb/code/MongoDB 基础`（官方 `mongodb` 驱动 + Mongoose，与上篇 [MongoDB 基础](./MongoDB%20基础) 共用同一个工程）。
+本篇的示例在仓库 `node/mongodb/code/mongo-demo`（官方 `mongodb` 驱动 + Mongoose，与上篇 [MongoDB 基础](./MongoDB%20基础) 共用同一个工程）。
 
 | 文件 | 说明 | 对应小节 |
 | --- | --- | --- |
-| `./code/MongoDB 基础/src/09-index.js` | 索引创建、最左前缀与索引失效场景、覆盖索引（一串 `explain` 逐条验结论） | 索引与查询优化 · 常见索引失效场景 · 覆盖索引优化 |
-| `./code/MongoDB 基础/src/10-explain.js` | `explain('executionStats')` 三列读法、profiling 慢查询日志与 `system.profile` | 索引与查询优化 · 生产场景：慢查询排查 |
-| `./code/MongoDB 基础/src/11-aggregate.js` | 聚合管道：`$match` / `$group` / `$sort` / `$project` / `$limit`、`$month` 按月分组、`$lookup` + `$unwind` | 聚合管道（常用阶段 / 常见聚合场景） |
-| `./code/MongoDB 基础/src/12-transaction.js` | 多文档事务：`startSession` / `startTransaction` / `commit` / `abort` / `endSession` 与回滚验证 | 事务与原子性 · 多文档事务 |
-| `./code/MongoDB 基础/src/13-read-preference.js` | 副本集连接串、`mongoose.connect` 读写分离；`readPreference` 五个合法值的枚举校验（不需要服务端） | 副本集与高可用 · 生产场景：读写分离配置 |
-| `./code/MongoDB 基础/src/14-pagination.js` | `skip/limit` 的代价、分片键路由、游标分页 | 分片集群与水平扩展 · 生产场景：跨分片分页查询 |
-| `./code/MongoDB 基础/src/lib.js` | 公共工具：从 `.env` 读连接串、`withDb()` 统一开关连接 | -- |
-| `./code/MongoDB 基础/README.md` | 工程说明与命令清单 | -- |
+| `./code/mongo-demo/src/09-index.js` | 索引创建、最左前缀与索引失效场景、覆盖索引（一串 `explain` 逐条验结论） | 索引与查询优化 · 常见索引失效场景 · 覆盖索引优化 |
+| `./code/mongo-demo/src/10-explain.js` | `explain('executionStats')` 三列读法、profiling 慢查询日志与 `system.profile` | 索引与查询优化 · 生产场景：慢查询排查 |
+| `./code/mongo-demo/src/11-aggregate.js` | 聚合管道：`$match` / `$group` / `$sort` / `$project` / `$limit`、`$month` 按月分组、`$lookup` + `$unwind` | 聚合管道（常用阶段 / 常见聚合场景） |
+| `./code/mongo-demo/src/12-transaction.js` | 多文档事务：`startSession` / `startTransaction` / `commit` / `abort` / `endSession` 与回滚验证 | 事务与原子性 · 多文档事务 |
+| `./code/mongo-demo/src/13-read-preference.js` | 副本集连接串、`mongoose.connect` 读写分离；`readPreference` 五个合法值的枚举校验（不需要服务端） | 副本集与高可用 · 生产场景：读写分离配置 |
+| `./code/mongo-demo/src/14-pagination.js` | `skip/limit` 的代价、分片键路由、游标分页 | 分片集群与水平扩展 · 生产场景：跨分片分页查询 |
+| `./code/mongo-demo/src/lib.js` | 公共工具：从 `.env` 读连接串、`withDb()` 统一开关连接 | -- |
+| `./code/mongo-demo/README.md` | 工程说明与命令清单 | -- |
 
-运行方式（在 `code/MongoDB 基础` 目录下，先 `cp .env.example .env` 再 `npm install`）：`npm run index` / `explain` / `aggregate` / `tx` / `readpref` / `pagination`；其中 `readpref` 的第 3 节不需要 MongoDB 服务。**本机没有 MongoDB 服务，需要连库的部分均未实跑**，`readpref` 的实测输出已贴在上面「读写分离配置」小节。
+运行方式见篇首「环境准备」：单节点副本集起来后，在 `code/mongo-demo` 目录下 `cp .env.example .env` 并 `npm install`，然后 `npm run index` / `explain` / `aggregate` / `tx` / `readpref` / `pagination`。**全部脚本已实跑验证**（`readpref` 的第 3 节枚举校验不连库）。
 
 ---

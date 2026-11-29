@@ -6,36 +6,36 @@
 #   docker compose down             # 停止并删除容器（数据卷保留）
 
 services:
-  app:
-    build: .
-    image: collab-server:prod
-    restart: always
-    # 只绑定宿主机回环地址：公网请求全部走 Nginx（见 Nginx 反向代理与网关）
-    ports:
-      - '127.0.0.1:3100:3100'
-    environment:
-      - NODE_ENV=production
-      - PORT=3100
-      - REDIS_HOST=redis          # 容器间用服务名互相访问（Compose 自动 DNS）
-      - REDIS_PASSWORD=redis123
-    depends_on:
-      - redis
-    networks:
-      - collab_net
+    app:
+        build: .
+        image: collab-server:prod
+        restart: always
+        # 只绑定宿主机回环地址：公网请求全部走 Nginx（见 Nginx 反向代理与网关）
+        ports:
+            - '127.0.0.1:3100:3100'
+        environment:
+            - NODE_ENV=production
+            - PORT=3100
+            - REDIS_HOST=redis # 容器间用服务名互相访问（Compose 自动 DNS）
+            - REDIS_PASSWORD=redis123
+        depends_on:
+            - redis
+        networks:
+            - collab_net
 
-  redis:
-    image: redis:alpine
-    container_name: collab-redis
-    restart: always
-    command: redis-server --requirepass redis123 --appendonly yes --appendfsync everysec
-    volumes:
-      - redis_data:/data          # 命名卷：容器删除数据仍在
-    networks:
-      - collab_net
+    redis:
+        image: redis:alpine
+        container_name: collab-redis
+        restart: always
+        command: redis-server --requirepass redis123 --appendonly yes --appendfsync everysec
+        volumes:
+            - redis_data:/data # 命名卷：容器删除数据仍在
+        networks:
+            - collab_net
 
 volumes:
-  redis_data:
+    redis_data:
 
 networks:
-  collab_net:
-    name: collab_net              # 显式命名，多个 compose 文件可共享
+    collab_net:
+        name: collab_net # 显式命名，多个 compose 文件可共享
