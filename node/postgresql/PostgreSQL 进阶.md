@@ -17,7 +17,7 @@ docker exec -it pg-demo psql -U postgres -d pg_demo -c "SELECT COUNT(*) FROM ord
 
 两个注意点：
 
-- **中文与 pg_trgm**：官方 alpine 镜像的 locale 对中文全文检索不友好，`60-fulltext.sql` 里中文 trgm 模糊查询如果结果异常，属镜像 locale 限制，换本地 initdb（ICU locale）可解——文末「配套代码」给了命令。其余小节不受影响。
+- **中文与 pg_trgm**：官方 alpine 镜像默认 `en_US.utf8`，本篇 `60-fulltext.sql` 已在该容器里实测，中文 trgm 模糊查询正常命中。只有 `C` locale（如 `initdb --no-locale` 自建库）下中文才不算"字母"，三元组切不出来、相似度检索返回空——遇到空结果先查 locale。
 - **顺序执行**：`00-schema.sql` 可重复执行（先 DROP 再建），跑偏了随时重来；`10`~`80` 各脚本相互独立，按小节按需执行。
 
 ## 隔离级别：PG 的默认档位比 MySQL 低一档
@@ -384,7 +384,7 @@ WHERE search @@ to_tsquery('english', 'usb | fast');
 
 `GENERATED ALWAYS AS ... STORED` 是生成列：tsvector 由源文本自动维护，写入零心智负担。GIN 索引让 `@@` 走倒排，不再逐行分词。
 
-中文模糊搜索用 pg_trgm——它把字符串切成三元组建倒排，**对中文完全可用**，且让前导通配的 `ILIKE` 也能走索引。但有一个实跑才暴露的坑：**pg_trgm 依赖数据库 locale 识别"字母"，`C` locale 下中文字符不算字母，三元组切不出来，相似度检索直接返回空**。Linux/Docker 用 `zh_CN.UTF-8`，Windows 用 ICU（`initdb --locale-provider=icu --icu-locale=zh-Hans-CN`）：
+中文模糊搜索用 pg_trgm——它把字符串切成三元组建倒排，**对中文完全可用**，且让前导通配的 `ILIKE` 也能走索引。但有一个 locale 前提：**pg_trgm 依赖数据库 locale 识别"字母"，`C` locale 下中文字符不算字母，三元组切不出来，相似度检索直接返回空**（官方 alpine 镜像默认 `en_US.utf8`，实测正常；`initdb --no-locale` 自建的库就会踩这个坑）。Linux/Docker 用 `zh_CN.UTF-8` 或 utf8 系，Windows 用 ICU（`initdb --locale-provider=icu --icu-locale=zh-Hans-CN`）：
 
 ```sql
 -- 摘自 code/sql/60-fulltext.sql

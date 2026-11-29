@@ -1,6 +1,6 @@
 # MongoDB 操作篇
 
-> 配套工程 `code/mongo-demo`（官方 `mongodb` 驱动 + Mongoose），基础篇 01~08、进阶篇 09~14 的脚本共用同一个工程，全部已实跑验证（MongoDB 8.0，单节点副本集）。服务启动与事务前提见《MongoDB 进阶》篇首「环境准备」。
+> 配套工程 `code/mongo-demo`（官方 `mongodb` 驱动 + Mongoose），基础篇 01~08、进阶篇 09~14 的脚本共用同一个工程，全部已实跑验证（MongoDB 9.0 容器，单节点副本集）。服务启动与事务前提见《MongoDB 进阶》篇首「环境准备」。
 
 ## 环境准备
 

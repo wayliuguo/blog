@@ -71,7 +71,7 @@ console.log('  前 4 字节 =', hex.slice(0, 8), '→ 时间戳', id.getTimestam
 
 ## 基本 CRUD
 
-> 本篇的代码块都逐字摘自配套工程 `mongo-demo`（官方 `mongodb` 驱动 + Mongoose，见 `./code/mongo-demo/README.md`）。`mongosh` 里的 `db.users.find()` 在驱动里就是 `users.find()`——**方法同名**，只是 `db.users` 换成了 collection 对象。脚本按「插入 → 查询 → 更新 → 删除」的顺序跑，下面按知识点拆开看。**全部脚本已在本机单节点副本集（MongoDB 8.0）实跑验证**，服务启动见《MongoDB 进阶》篇首「环境准备」。
+> 本篇的代码块都逐字摘自配套工程 `mongo-demo`（官方 `mongodb` 驱动 + Mongoose，见 `./code/mongo-demo/README.md`）。`mongosh` 里的 `db.users.find()` 在驱动里就是 `users.find()`——**方法同名**，只是 `db.users` 换成了 collection 对象。脚本按「插入 → 查询 → 更新 → 删除」的顺序跑，下面按知识点拆开看。**全部脚本已在本机单节点副本集（MongoDB 9.0 容器）实跑验证**，服务启动见《MongoDB 进阶》篇首「环境准备」。
 
 ### 查询
 

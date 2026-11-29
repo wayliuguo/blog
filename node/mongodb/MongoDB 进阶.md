@@ -6,17 +6,19 @@
 
 ```bash
 # ① 启动单节点副本集（Docker 方式；本机二进制 mongod 亦等价：mongod --replSet rs0 --dbpath <路径>）
-docker run -d --name mongo-demo -p 27017:27017 mongo:7 --replSet rs0
+docker run -d --name mongo-demo -p 27017:27017 mongodb/mongodb-community-server:latest --replSet rs0
 
-# ② 初始化副本集（只需一次，mongosh 里执行）
-docker exec -it mongo-demo mongosh --eval "rs.initiate()"
+# ② 初始化副本集（只需一次，mongosh 里执行；members 的 host 必须显式写 localhost:27017）
+docker exec mongo-demo mongosh --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]})"
 
 # ③ 准备工程（在 code/mongo-demo 目录下）
 cp .env.example .env     # MONGO_URI=mongodb://localhost:27017/mongo_demo
 npm install
 ```
 
-> 实测记录：本机网络拉不动 Docker Hub 镜像，实际用的是 MongoDB 官方 Windows zip 二进制（`mongod --replSet rs0 --dbpath data` + `mongosh --eval "rs.initiate()"`），对后续脚本零影响——连接串都是 `mongodb://localhost:27017/mongo_demo?replicaSet=rs0` 或单库直连。
+> ⚠️ `rs.initiate()` **不带参数**也能初始化成功，但成员 host 会被注册成容器主机名（一串容器 ID）——容器内自检一切正常，宿主机驱动连过来时按成员列表解析那个主机名，直接 `getaddrinfo ENOTFOUND`。所以 host 必须显式写成 `localhost:27017`（端口映射后宿主机可达）。这是本机实测踩到的第一个坑。
+
+> 实测记录：全篇脚本在 MongoDB 9.0（`mongodb-community-server` 容器，单节点副本集）逐个实跑验证，此前也在 8.0 本机二进制上跑过一轮，脚本对版本不敏感——连接串都是 `mongodb://localhost:27017/mongo_demo?replicaSet=rs0` 或单库直连。
 
 之后按小节跑脚本即可：`npm run index` / `explain` / `aggregate` / `tx` / `readpref` / `pagination`；每个脚本自造数、自清理，跑偏了重跑就行。
 
