@@ -382,6 +382,27 @@ const pendingPlan = await orders.find({ status: 'pending' }).explain('executionS
 
 （本机无 MongoDB 服务，以上脚本未实跑）
 
+## 在 Node 里怎么用（速览）
+
+> 示意片段（无配套脚本）
+
+```js
+// 示意片段：本篇的聚合管道在 Node 侧就是 aggregate() 的 stages 数组
+const pipeline = [
+  { $match: { status: 'paid' } },
+  { $group: { _id: '$productId', total: { $sum: '$amount' } } },
+  { $sort: { total: -1 } },
+  { $limit: 10 },
+]
+const top10 = await Order.aggregate(pipeline)
+
+// 索引在 Schema 上声明，启动时 ensureIndexes
+ProductSchema.index({ name: 1 }, { unique: true })
+ProductSchema.index({ createdAt: 1, status: 1 })   // 复合索引
+```
+
+Mongoose 全解（模型、关联、事务）见 NestJS 项目三（MongoDB 版）。
+
 ## 配套代码
 
 本篇的示例在仓库 `node/mongodb/code/MongoDB 基础`（官方 `mongodb` 驱动 + Mongoose，与上篇 [MongoDB 基础](./MongoDB%20基础) 共用同一个工程）。

@@ -234,8 +234,26 @@ SELECT * FROM pgstattuple('tool_calls');
 
 ---
 
+## 在 Node 里怎么用（速览）
+
+> 示意片段（无配套脚本）
+
+```js
+// 示意片段：node-postgres 连接池 + 参数化查询
+import pg from 'pg'
+const pool = new pg.Pool({ connectionString: 'postgres://postgres:postgres@localhost:5432/pg_demo' })
+
+// 参数化查询：占位符是 $1/$2（注意与 MySQL 的 ? 不同）
+const { rows } = await pool.query('SELECT id, name FROM products WHERE category = $1 LIMIT 10', ['配件'])
+
+// JSONB 字段直接读出来就是对象
+const { rows: calls } = await pool.query("SELECT payload->>'tool' AS tool FROM tool_calls")
+```
+
+进阶用法（事务、`RETURNING`、`SKIP LOCKED` 任务队列）见《PostgreSQL 进阶》的「在 Node 里怎么用」；ORM 层在框架篇展开。
+
 ## 配套代码
 
-本篇为概念与 SQL 基础，示例集中在操作篇——pgvector 向量检索与 Prisma 集成的可运行工程见 `node/postgresql/code/Node.js 操作 PostgreSQL`（下一小节的配套代码即它）。
+本篇为概念与 SQL 基础；本机可跑的进阶脚本（事务、锁、分区、全文检索等）见《PostgreSQL 进阶》的配套代码，ORM 层用法在框架篇展开。
 
 ---

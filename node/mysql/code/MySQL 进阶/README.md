@@ -20,13 +20,13 @@
 第一步：建库 + 建表
 
 ```bash
-mysql -u root -p < sql/schema.sql
+mysql --default-character-set=utf8mb4 -u root -p < ../sql/schema.sql
 ```
 
 第二步：造测试数据（10 万用户 / 1000 商品 / 1 万订单 / 2 万明细，纯 SQL，无需外部工具）
 
 ```bash
-mysql -u root -p mysql_demo < sql/seed.sql
+mysql --default-character-set=utf8mb4 -u root -p mysql_demo < ../sql/seed.sql
 ```
 
 第三步：配置并安装依赖，然后挑一个脚本运行
@@ -60,7 +60,7 @@ npm run index             # 或 npm run explain / tx / oversell / lock
 
 ## 表结构说明
 
-所有表字符集均为 `utf8mb4`，引擎 `InnoDB`。完整建表语句见 `sql/schema.sql`，每条索引都写了「为什么建」的注释。
+所有表字符集均为 `utf8mb4`，引擎 `InnoDB`。完整建表语句见 `../sql/schema.sql`，每条索引都写了「为什么建」的注释。
 
 ### users（用户表）
 | 字段 | 类型 | 说明 | 索引 |
@@ -94,7 +94,7 @@ npm run index             # 或 npm run explain / tx / oversell / lock
 
 ### order_items（订单明细表）与 balance_log（余额流水表）
 
-见 `sql/schema.sql`；balance_log 是事务演示里记录每一笔扣款/充值的流水表。
+见 `../sql/schema.sql`；balance_log 是事务演示里记录每一笔扣款/充值的流水表。
 
 ---
 
@@ -119,7 +119,7 @@ npm run index             # 或 npm run explain / tx / oversell / lock
 
 ## 预期输出
 
-- 前置：需本地 MySQL 8.0+；先 `mysql -u root -p < sql/schema.sql` 建库建表、`< sql/seed.sql` 造数据，再 `cp .env.example .env` 填密码并 `npm install`。
+- 前置：需本地 MySQL 8.0+；先 `mysql --default-character-set=utf8mb4 -u root -p < ../sql/schema.sql` 建库建表、`< ../sql/seed.sql` 造数据，再 `cp .env.example .env` 填密码并 `npm install`。
 - `npm run index` 在 10 万行上对比：无索引查询约几十 ms、有索引约 1ms 以内，提速数十倍（数值随机器浮动）。
 - `npm run tx` 分支二余额不足整体回滚、余额不变，证明事务原子性。
 - `npm run oversell` 错误做法超卖（成功次数 >100、库存不为 0），正确做法恰好成功 100 次、库存剩余 0。

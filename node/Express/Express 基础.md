@@ -330,6 +330,215 @@ Error: 故意炸一个
 
 响应体里只有 `message`、没有 `error` 字段：本机没设 `NODE_ENV=development`，三元的另一支是 `undefined`，而 `JSON.stringify` 会把值为 `undefined` 的键直接丢掉——这正好是"开发环境才回显错误详情"的开关。
 
+## 操作 MySQL：mysql2
+
+Express 本身不碰数据库——数据库能力全部来自驱动。Node 生态里 MySQL 的标配驱动是 `mysql2`（API 兼容老牌 `mysql`，但更快、原生支持 Promise 与预处理）。这一节讲清生产里天天用的三件事：**连接池、预处理防注入、事务**。
+
+### 连接池
+
+> 摘自 `./code/Express 基础/src/mysql.js`（运行：`npm run mysql`，需要本机 3306 有 MySQL）
+
+```javascript
+const mysql = require('mysql2/promise')
+
+const pool = mysql.createPool({
+    host: '127.0.0.1',
+    user: 'root',
+    password: 'root',
+    database: 'mysql_demo',
+    waitForConnections: true,
+    connectionLimit: 5,
+})
+
+const [rows] = await pool.query(
+    'INSERT INTO pool_users (name, balance) VALUES (?, ?), (?, ?)',
+    ['alice', 100, 'bob', 50]
+)
+console.log(`INSERT affectedRows = ${rows.affectedRows}`)
+
+const [users] = await pool.query('SELECT id, name, balance FROM pool_users')
+console.log('SELECT:', JSON.stringify(users))
+```
+
+实测输出：
+
+```
+INSERT affectedRows = 2
+SELECT: [{"id":1,"name":"alice","balance":"100.00"},{"id":2,"name":"bob","balance":"50.00"}]
+```
+
+两个细节值得注意：
+
+- **为什么用池**：建立一条 TCP + 认证 + 会话的连接是毫秒级开销，高并发下每请求新建连接会把 MySQL 连接数打爆。`connectionLimit: 5` 意思是池里最多 5 条连接，第 6 个并发请求在队列里等（`waitForConnections: true`）——这正是"池"的语义。
+- **`balance` 回来是字符串 `"100.00"`**：mysql2 默认把 `DECIMAL` 以字符串返回，因为 JS 的 `Number` 对二进制浮点的表示会丢精度，`100.00` 这种金额字段宁可让你自己用 `Decimal.js` 之类处理，也不悄悄丢精度。
+
+### 预处理防注入
+
+> 摘自 `./code/Express 基础/src/mysql.js`
+
+```javascript
+// 预处理（execute）：参数只当数据，SQL 结构永远来自代码
+const evil = "' OR '1'='1"
+const [safe] = await pool.execute('SELECT * FROM pool_users WHERE name = ?', [evil])
+console.log(`execute 防注入: evil=${JSON.stringify(evil)} → 命中 ${safe.length} 行`)
+```
+
+实测输出：
+
+```
+execute 防注入: evil="' OR '1'='1" → 命中 0 行
+```
+
+`execute` 走的是真正的服务端预处理：SQL 结构和参数分开传输，`' OR '1'='1` 整串被当成**一个要匹配的姓名字面量**去比对，自然 0 行。而 `pool.query` 在传参时是做客户端转义拼接——转义能挡住绝大多数注入，但历史上多次被绕过。**生产代码里带参数的查询一律用 `execute`（或 `query` 传参 + 确认驱动版本），绝不拼字符串。**
+
+### 事务
+
+> 摘自 `./code/Express 基础/src/mysql.js`
+
+```javascript
+// 事务：转账一半成功一半失败，必须整体回滚
+const conn = await pool.getConnection()
+try {
+    await conn.beginTransaction()
+    await conn.execute('UPDATE pool_users SET balance = balance - 30 WHERE name = ?', ['alice'])
+    await conn.execute('UPDATE pool_users SET balance = balance + 30 WHERE name = ?', ['bob'])
+    // 模拟业务失败：给不存在的账户加钱不会报错，这里手动抛出
+    throw new Error('风控拦截：账户异常，整笔回滚')
+} catch (err) {
+    await conn.rollback()
+    console.log(`事务回滚: ${err.message}`)
+} finally {
+    conn.release()
+}
+```
+
+实测输出（回滚失败事务，再跑一遍成功提交的）：
+
+```
+事务回滚: 风控拦截：账户异常，整笔回滚
+回滚后: ["alice=100.00","bob=50.00"]
+事务提交成功
+提交后: ["alice=70.00","bob=80.00"]
+```
+
+事务的三个动作缺一不可：`pool.getConnection()` 从池里**独占**一条连接（事务的所有语句必须走同一连接，混用池连接等于没开事务）→ `beginTransaction()` → 最后 `commit()` 或 `rollback()`，无论哪条路都 `release()` 把连接还回池。回滚那次 alice/bob 的余额分毫未动，提交那次才是真实的 -30/+30。
+
+> 项目实践里「订单 + 库存扣减」就是这套写法的完全体，见 `./项目实践 04 订单、库存与支付`。
+
+## 操作 Redis：ioredis
+
+Redis 的标配驱动是 `ioredis`（`node-redis` 也可以，但 ioredis 的 API 更顺手、对集群/哨兵支持更全）。这一节同样讲三件事：**连接、缓存读写（TTL）、接口限流**。
+
+### 连接与缓存读写
+
+> 摘自 `./code/Express 基础/src/redis.js`（运行：`npm run redis`，需要本机 6379 有 Redis）
+
+```javascript
+const Redis = require('ioredis')
+
+const redis = new Redis({
+    host: '127.0.0.1',
+    port: 6379,
+    password: 'redis123',
+})
+
+// SET 带 EX 秒级过期，TTL 查剩余存活时间
+await redis.set('cache:article:1', JSON.stringify({ id: 1, title: 'Express 入门' }), 'EX', 60)
+const hit = await redis.get('cache:article:1')
+const ttl = await redis.ttl('cache:article:1')
+console.log(`缓存命中: ${hit}`)
+console.log(`剩余存活: ${ttl}s`)
+
+await redis.set('cache:expired', 'x', 'EX', 1)
+await new Promise(r => setTimeout(r, 1100))
+const miss = await redis.get('cache:expired')
+console.log(`过期后读取: ${JSON.stringify(miss)}（null = 未命中，回源数据库）`)
+```
+
+实测输出：
+
+```
+缓存命中: {"id":1,"title":"Express 入门"}
+剩余存活: 60s
+过期后读取: null（null = 未命中，回源数据库）
+```
+
+两点：Redis 的 value 是字符串，对象进出都要过一遍 `JSON.stringify / parse`；**给缓存设过期时间是习惯而非选项**——没有 TTL 的缓存键会把 Redis 慢慢撑爆（除非你明确要的是持久存储，那为什么不用数据库？）。
+
+### Cache Aside：缓存的标准读写姿势
+
+> 摘自 `./code/Express 基础/src/redis.js`
+
+```javascript
+const fakeDB = new Map([['article:2', { id: 2, title: 'Koa 入门' }]])
+async function getArticle(id) {
+    const key = `cache:article:${id}`
+    const cached = await redis.get(key)
+    if (cached) return { source: 'redis', data: JSON.parse(cached) }
+    const data = fakeDB.get(`article:${id}`)
+    if (!data) return null
+    await redis.set(key, JSON.stringify(data), 'EX', 60)   // 回填缓存
+    return { source: 'db', data }
+}
+const first = await getArticle(2)
+const second = await getArticle(2)
+```
+
+实测输出：
+
+```
+第一次读: source=db data={"id":2,"title":"Koa 入门"}
+第二次读: source=redis data={"id":2,"title":"Koa 入门"}（命中回填的缓存）
+```
+
+这就是 **Cache Aside（旁路缓存）**：读请求先打缓存，命中直接返回；未命中查数据库并回填。第一次 `source=db`、第二次 `source=redis`，数据库从此只承担首次与过期后的读取。三大经典问题（穿透/击穿/雪崩）与写入路径的正确姿势在 `Redis 进阶` 里展开，这里先把"读"的模式立住。
+
+### 接口限流：INCR + EXPIRE 固定窗口
+
+> 摘自 `./code/Express 基础/src/redis.js`
+
+```javascript
+async function rateLimit(ip) {
+    const key = `rate:${ip}`
+    const count = await redis.incr(key)
+    if (count === 1) await redis.expire(key, 10)   // 只在第一个请求时设窗口
+    return { allowed: count <= 5, count }
+}
+```
+
+实测输出（阈值 5 次 / 10s，连打 7 次）：
+
+```
+限流模拟（阈值 5 次 / 10s）:
+  第 1 次请求 → 放行（窗口内第 1 次）
+  第 2 次请求 → 放行（窗口内第 2 次）
+  第 3 次请求 → 放行（窗口内第 3 次）
+  第 4 次请求 → 放行（窗口内第 4 次）
+  第 5 次请求 → 放行（窗口内第 5 次）
+  第 6 次请求 → 拒绝(429)（窗口内第 6 次）
+  第 7 次请求 → 拒绝(429)（窗口内第 7 次）
+```
+
+`INCR` 是原子的——哪怕 1000 个并发同时到达，Redis 串行执行也保证每个拿到不同的计数；`EXPIRE` 只在 `count === 1`（窗口内第一个请求）时设置，避免每次请求都把窗口续期导致永远放不满。这是最简单的固定窗口限流，边界毛刺（窗口切换瞬间可能双倍放行）与令牌桶等改进在 `Redis 进阶` 讨论。
+
+### 接到 Express 里
+
+驱动是框架无关的——上面的代码放进任何 Express 路由处理器就能工作：
+
+```javascript
+app.get('/articles/:id', async (req, res, next) => {
+    try {
+        const cached = await redis.get(`cache:article:${req.params.id}`)
+        if (cached) return res.json({ source: 'redis', data: JSON.parse(cached) })
+        // …查库、回填缓存
+    } catch (err) {
+        next(err)   // async 处理器抛出的异常交给错误处理中间件
+    }
+})
+```
+
+唯一的坑：**Express 5 之前的 async 处理器抛异常不会被自动接住**，要么 `try/catch` 后 `next(err)`，要么用 `express-async-errors` 这类补丁（Express 5 已修复，async 异常会自动进错误处理链）。项目实践里会统一用封装好的 `asyncHandler` 规避这个问题。
+
 ## Express 与 NestJS 的对比
 
 | 维度 | Express | NestJS |
@@ -342,7 +551,7 @@ Error: 故意炸一个
 
 ## 配套代码
 
-本篇每个代码块都逐字摘自仓库 `node/Express/code/Express 基础`（真实 `express`，不是重实现），每个脚本跑完会自己打请求并打印真实结果。可落地的工程骨架在 `code/Express 模板`。
+本篇每个代码块都逐字摘自仓库 `node/Express/code/Express 基础`（真实 `express` / `mysql2` / `ioredis`，不是重实现），每个脚本跑完会自己打请求/查库并打印真实结果。完整的工程化落地见 `code/Express 电商项目`（项目实践系列）。
 
 | 文件 | 对应小节 | 演示什么 |
 | --- | --- | --- |
@@ -354,10 +563,11 @@ Error: 故意炸一个
 | `./code/Express 基础/src/builtin.js` | 常用内置中间件 | `express.json()` / `urlencoded()` / `static('public')` 三种内置中间件 |
 | `./code/Express 基础/src/cors.js` | 第三方中间件 | `cors()` 给响应补上 `access-control-allow-origin` |
 | `./code/Express 基础/src/error.js` | 错误处理中间件 | 4 参数错误处理中间件接住 `next(err)`，返回 500 且 `error` 字段被 `JSON.stringify` 丢掉 |
-| `Express 模板` | —— | 可直接跑的 Express 模板，完整目录与运行方式见 `Express 模板/README.md` |
+| `./code/Express 基础/src/mysql.js` | 操作 MySQL：mysql2 | 连接池借还连接、`execute` 预处理挡住 `' OR '1'='1`、事务回滚后余额分毫未动 |
+| `./code/Express 基础/src/redis.js` | 操作 Redis：ioredis | `SET EX` 过期与 TTL、Cache Aside 首次 db 二次 redis、INCR+EXPIRE 固定窗口限流 |
 
 运行方式（`code/Express 基础` 目录下先 `npm install`，再按小节执行）：
-`npm run http` / `npm run hello` / `npm run routing` / `npm run params` / `npm run middleware` / `npm run builtin` / `npm run cors` / `npm run error`。
-每个脚本监听 3000 端口，跑完会自己退出，所以一次跑一个。
+`npm run http` / `npm run hello` / `npm run routing` / `npm run params` / `npm run middleware` / `npm run builtin` / `npm run cors` / `npm run error` / `npm run mysql` / `npm run redis`。
+HTTP 类脚本监听 3000 端口，跑完会自己退出，所以一次跑一个；`mysql` 需要 3306 有 MySQL（root/root），`redis` 需要 6379 有 Redis（密码 redis123）。
 
 ---

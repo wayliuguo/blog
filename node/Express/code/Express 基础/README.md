@@ -14,8 +14,10 @@
 | `src/builtin.js` | [Express 基础](../../Express%20基础.md) | `express.json` / `urlencoded` / `static` |
 | `src/cors.js` | [Express 基础](../../Express%20基础.md) | 第三方中间件 `cors()` 与跨域响应头 |
 | `src/error.js` | [Express 基础](../../Express%20基础.md) | 4 参数错误处理中间件 |
+| `src/mysql.js` | [Express 基础](../../Express%20基础.md) | mysql2 连接池 / execute 防注入 / 事务回滚与提交 |
+| `src/redis.js` | [Express 基础](../../Express%20基础.md) | ioredis 缓存 TTL / Cache Aside / INCR 限流 |
 
-延伸阅读：[Express 原理](../../Express%20基础.md)（手写最小实现）、[Express 模板](../../Express%20基础.md)（可落地的工程骨架）。
+延伸阅读：[Express 原理](../../Express%20基础.md)（手写最小实现）、[Express 电商项目](../Express%20电商项目)（可落地的完整工程）。
 
 ## 怎么跑起来
 
@@ -97,12 +99,12 @@ GET /users
 
 `/users` 那次只打了一条 `GET /users`——路由级中间件 `app.use('/api', fn)` 没被触发。
 
-## 和 Express 模板的区别
+## 和 Express 电商项目的区别
 
-| | `Express 基础` | [`Express 模板`](../Express 模板) |
+| | `Express 基础` | [`Express 电商项目`](../Express%20电商项目) |
 | --- | --- | --- |
-| 用途 | 逐个知识点最小复现，一个脚本一个概念 | 可直接落地的工程骨架 |
-| 依赖 | `express` + `cors` | 含 TypeORM、Redis、JWT 等 |
-| 代码规模 | 每个脚本 20~40 行 | 分层目录（routes / controllers / services） |
+| 用途 | 逐个知识点最小复现，一个脚本一个概念 | 完整业务工程（MySQL + Redis） |
+| 依赖 | `express` + `cors` | 含 mysql2、ioredis、JWT、multer 等 |
+| 代码规模 | 每个脚本 20~40 行 | 分层目录（routes / db / auth / e2e） |
 
-要理解 API 先看这里，要抄工程结构看模板。
+要理解 API 先看这里，要抄工程结构看电商项目。

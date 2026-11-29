@@ -10,8 +10,10 @@
 | `src/async.js` | [Koa 基础](../../Koa%20基础.md) | 中间件就是 async 函数，`await` 完直接赋 `ctx.body` |
 | `src/onion.js` | [Koa 基础](../../Koa%20基础.md) | 洋葱模型：进入按顺序、返回按逆序 |
 | `src/stack.js` | [Koa 基础](../../Koa%20基础.md) | 外置中间件三件套：`@koa/router` / `koa-body` / `koa-static` |
+| `src/mysql.js` | [Koa 基础](../../Koa%20基础.md) | 洋葱事务中间件：提交 / 回滚的真实输出 |
+| `src/redis.js` | [Koa 基础](../../Koa%20基础.md) | 缓存洋葱层 miss→hit、限流洋葱层 429 |
 
-延伸阅读：[Koa 原理](../../Koa%20基础.md)（手写 compose 与 Context）、[Koa 模板](../../Koa%20基础.md)（可落地的工程骨架）。
+延伸阅读：[Koa 原理](../../Koa%20原理.md)（手写 compose 与 Context）、[Koa 电商项目](../Koa%20电商项目)（完整业务工程）。
 
 ## 怎么跑起来
 
@@ -92,12 +94,12 @@ Koa 基础 · onion 运行在 http://localhost:3000
 
 `koa-body` 让 `ctx.request.body` 变成了解析好的对象，`koa-static` 让 `public/hello.txt` 直接可访问。
 
-## 和 Koa 模板的区别
+## 和 Koa 电商项目的区别
 
-| | `Koa 基础` | [`Koa 模板`](../Koa 模板) |
+| | `Koa 基础` | [`Koa 电商项目`](../Koa%20电商项目) |
 | --- | --- | --- |
-| 用途 | 逐个知识点最小复现，一个脚本一个概念 | 可直接落地的工程骨架 |
-| 依赖 | `koa` + 三个官方/社区中间件 | 含 TypeORM、Redis、JWT 等 |
-| 代码规模 | 每个脚本 20~40 行 | 分层目录（routes / controllers / services） |
+| 用途 | 逐个知识点最小复现，一个脚本一个概念 | 完整业务工程（MySQL + Redis） |
+| 依赖 | `koa` + 三个官方/社区中间件 | 含 mysql2、ioredis、JWT 等 |
+| 代码规模 | 每个脚本 20~40 行 | 分层目录（routes / db / auth / e2e） |
 
-要理解 API 先看这里，要抄工程结构看模板。
+要理解 API 先看这里，要抄工程结构看电商项目。

@@ -135,14 +135,9 @@ ZRANGEBYSCORE leaderboard 100 200 # 按分数范围获取
 3. **IO 多路复用**：使用 epoll 处理大量客户端连接
 4. **高效数据结构**：SDS、跳表、压缩列表等优化设计
 
-## 配套代码
+## 下一步
 
-本篇的可运行示例在仓库 `node/redis/code/Redis 基础`。
-
-| 文件 | 演示什么 |
-| --- | --- |
-| `01-data-types.js` | 五种数据类型的后端用例 |
-
-运行方式见 `Redis 基础/README.md`。
+- 缓存三大问题、分布式锁、限流、持久化、高可用：《Redis 进阶》
+- 在 Node 里怎么用（ioredis 连接管理、Pipeline、缓存服务层封装）：《Redis 操作篇》，可运行脚本在 `node/Redis/code/redis-demo`
 
 ---

@@ -374,6 +374,26 @@ await Post.updateOne(
 
 （本机无 MongoDB 服务，以上脚本未实跑）
 
+## 在 Node 里怎么用（速览）
+
+> 示意片段（无配套脚本）
+
+```js
+// 示意片段：mongoose 连接 + 模型 CRUD
+import mongoose from 'mongoose'
+await mongoose.connect('mongodb://localhost:27017/mongo_demo')
+
+const Comment = mongoose.model('Comment', new mongoose.Schema({
+  articleId: String, user: String, content: String, createdAt: { type: Date, default: Date.now }
+}))
+
+// 增删改查都是 Promise API
+await Comment.create({ articleId: 'a1', user: 'alice', content: '好文' })
+const list = await Comment.find({ articleId: 'a1' }).sort({ createdAt: -1 }).limit(10)
+```
+
+聚合管道的完整用法（本篇与《MongoDB 进阶》的所有例子都是标准管道语法）在框架篇展开：NestJS 项目三（MongoDB 版）讲 Mongoose 全解。
+
 ## 配套代码
 
 本篇的示例在仓库 `node/mongodb/code/MongoDB 基础`（官方 `mongodb` 驱动 + Mongoose）。

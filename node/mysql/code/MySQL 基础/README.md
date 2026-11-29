@@ -4,7 +4,7 @@
 
 一句话定位：**刻意不用 ORM**，直接用 `mysql2` 原生驱动，把最基础的 CRUD 与 JOIN 落成能跑、能改的脚本——每一条 SQL 都可见、可改、可观察。
 
-> 索引 / EXPLAIN / 事务 / 锁的实验脚本在 `code/MySQL 进阶`；TypeORM 工程在 `code/Node.js 操作 MySQL`。
+> 索引 / EXPLAIN / 事务 / 锁的实验脚本在 `code/MySQL 进阶`；TypeORM 工程见《MySQL 操作篇》（`code/orm-demo`）。
 
 ---
 
@@ -20,13 +20,13 @@
 第一步：建库 + 建表
 
 ```bash
-mysql -u root -p < sql/schema.sql
+mysql --default-character-set=utf8mb4 -u root -p < ../sql/schema.sql
 ```
 
 第二步：造测试数据（10 万用户 / 1000 商品 / 1 万订单 / 2 万明细，纯 SQL，无需外部工具）
 
 ```bash
-mysql -u root -p mysql_demo < sql/seed.sql
+mysql --default-character-set=utf8mb4 -u root -p mysql_demo < ../sql/seed.sql
 ```
 
 第三步：配置并安装依赖，然后挑一个脚本运行
@@ -60,7 +60,7 @@ npm run join              # INNER / LEFT JOIN 与关联聚合
 
 ## 表结构说明
 
-所有表字符集均为 `utf8mb4`，引擎 `InnoDB`。完整建表语句见 `sql/schema.sql`，每条索引都写了「为什么建」的注释。
+所有表字符集均为 `utf8mb4`，引擎 `InnoDB`。完整建表语句见 `../sql/schema.sql`，每条索引都写了「为什么建」的注释。
 
 ### users（用户表）
 | 字段 | 类型 | 说明 | 索引 |
@@ -82,7 +82,7 @@ npm run join              # INNER / LEFT JOIN 与关联聚合
 | status | TINYINT | 订单状态 | - |
 | created_at | DATETIME | 下单时间 | 含于上述联合索引 |
 
-其余表（products / order_items / balance_log）见 `sql/schema.sql`；索引/事务的实验主要在 `code/MySQL 进阶` 用到它们。
+其余表（products / order_items / balance_log）见 `../sql/schema.sql`；索引/事务的实验主要在 `code/MySQL 进阶` 用到它们。
 
 ---
 
@@ -106,7 +106,7 @@ npm run join              # INNER / LEFT JOIN 与关联聚合
 
 ## 预期输出
 
-- 前置：需本地 MySQL 8.0+；先 `mysql -u root -p < sql/schema.sql` 建库建表、`< sql/seed.sql` 造数据，再 `cp .env.example .env` 填密码并 `npm install`。
+- 前置：需本地 MySQL 8.0+；先 `mysql --default-character-set=utf8mb4 -u root -p < ../sql/schema.sql` 建库建表、`< ../sql/seed.sql` 造数据，再 `cp .env.example .env` 填密码并 `npm install`。
 - `npm run select` / `insert` / `update` / `delete` 各跑一步 CRUD：插入拿到 `insertId` 与 `affectedRows=1`；删除无可删时演示 `affectedRows=0` 的含义。
 - `npm run join` 第 1 段只出现下过单的用户，第 2 段捞出没下过单的用户，第 3 段按用户汇总订单数与总金额。
 - 若未连上 MySQL，脚本会报 `ECONNREFUSED` / 认证错误，请先确认库表已建、账号密码正确。

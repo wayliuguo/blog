@@ -7,12 +7,16 @@
     "hello": "node src/hello.js",
     "async": "node src/async.js",
     "onion": "node src/onion.js",
-    "stack": "node src/stack.js"
+    "stack": "node src/stack.js",
+    "mysql": "node src/mysql.js",
+    "redis": "node src/redis.js"
   },
   "dependencies": {
     "@koa/router": "^15.7.0",
+    "ioredis": "^6.1.0",
     "koa": "^3.2.1",
     "koa-body": "^8.0.1",
-    "koa-static": "^5.0.0"
+    "koa-static": "^5.0.0",
+    "mysql2": "^3.24.6"
   }
 }

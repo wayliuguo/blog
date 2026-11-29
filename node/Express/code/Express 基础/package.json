@@ -11,10 +11,14 @@
     "middleware": "node src/middleware.js",
     "builtin": "node src/builtin.js",
     "cors": "node src/cors.js",
-    "error": "node src/error.js"
+    "error": "node src/error.js",
+    "mysql": "node src/mysql.js",
+    "redis": "node src/redis.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "ioredis": "^6.1.0",
+    "mysql2": "^3.24.6"
   }
 }

@@ -1,5 +1,41 @@
 # MySQL 进阶
 
+## 环境准备：演示库与演示数据
+
+> 全篇所有场景共用同一套演示库 `mysql_demo`（users / products / orders / order_items / balance_log 五张表，10 万用户 / 1000 商品 / 1 万订单 / 2 万明细）。SQL 文件在仓库 `node/mysql/code/sql/`，本机有没有 mysql 客户端，对应两条路：
+
+### 方式一：本机装了 mysql 客户端
+
+```bash
+mysql --default-character-set=utf8mb4 -u root -p < sql/schema.sql           # 建库 + 建表（含索引设计）
+mysql --default-character-set=utf8mb4 -u root -p mysql_demo < sql/seed.sql  # 造数：10 万用户 / 1000 商品 / 1 万订单 / 2 万明细
+```
+
+### 方式二：Docker（本机没装 mysql 客户端）
+
+```bash
+# 启动一个演示库（已建好容器的跳过这步）
+docker run -d --name mysql-demo -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=mysql_demo mysql:8.0
+
+# 等首次初始化完成（约半分钟）：docker logs mysql-demo 看到 "ready for connections" 再继续；
+# 太早连会报 PROTOCOL_CONNECTION_LOST——那是临时初始化服务器与正式服务器切换的间隙，不是配置错了
+
+# SQL 文件在宿主机上，PowerShell 不支持 < 重定向，拷进容器再执行；
+# --default-character-set=utf8mb4 不能省：不带时客户端按 latin1 导入，中文会变成「å•†å“_1」
+docker cp sql/schema.sql mysql-demo:/tmp/schema.sql
+docker cp sql/seed.sql mysql-demo:/tmp/seed.sql
+docker exec mysql-demo sh -c "mysql -uroot -proot --default-character-set=utf8mb4 < /tmp/schema.sql"
+docker exec mysql-demo sh -c "mysql -uroot -proot --default-character-set=utf8mb4 mysql_demo < /tmp/seed.sql"
+```
+
+造数是否成功，查一下量级即可：
+
+```sql
+SELECT COUNT(*) FROM users;   -- 预期 100000
+```
+
+> 后面每节不再重复交代数据来源，直接在这套数据上跑。文中的死锁案例、订单统计等小场景会临时补插几行演示数据，插的也是这五张表（或文中标注的临时表），不影响主库。
+
 ## 索引原理
 
 索引的作用是**加快查询速度**，类似于书的目录。
@@ -486,7 +522,7 @@ SELECT * FROM users WHERE id > 5 AND id <= 10 FOR UPDATE;
 
 ### 生产场景：库存扣减（行锁）
 
-表结构和测试数据直接用配套库的 `products` 表（商品表，`stock` 是库存列；1000 个商品由 `seed.sql` 造好，运行方式见文末配套代码）。
+表结构和测试数据直接用篇首环境准备造好的 `products` 表（商品表，`stock` 是库存列；1000 个商品由 `seed.sql` 造好）。
 
 #### 事务流程（FOR UPDATE 悲观锁）
 
@@ -995,14 +1031,39 @@ EXPLAIN SELECT * FROM orders WHERE created_at >= '2024-01-01'
 - **时间点恢复（PITR）**：先恢复最近全量备份，再用 `mysqlbinlog --stop-datetime="误操作前一刻"` 回放 Binlog——这是「误删表还能救回来」的关键，前提是 Binlog 在备份机上留着
 - 检查清单（精简版）：全量每周至少 1 次 / Binlog 保留 7 天以上 / **备份必须异地存放** / **每周做一次恢复测试**——没验证过的备份等于没有备份
 
+## 在 Node 里怎么用（速览）
+
+> 示意片段（无配套脚本）
+
+```js
+// 示意片段：本篇的生产场景在 Node 侧的落地写法
+import mysql from 'mysql2/promise'
+
+// 库存扣减防超卖：条件更新，看 affectedRows 判断成败
+const [r] = await pool.query('UPDATE products SET stock = stock - 1 WHERE id = ? AND stock >= 1', [2])
+if (r.affectedRows === 0) throw new Error('售罄')
+
+// 悲观锁：同一连接上 FOR UPDATE → 业务判断 → UPDATE → COMMIT
+const conn = await pool.getConnection()
+try {
+  await conn.beginTransaction()
+  const [[row]] = await conn.query('SELECT stock FROM products WHERE id = ? FOR UPDATE', [2])
+  if (row.stock < 1) throw new Error('售罄')
+  await conn.query('UPDATE products SET stock = stock - 1 WHERE id = ?', [2])
+  await conn.commit()
+} catch (e) { await conn.rollback(); throw e } finally { conn.release() }
+```
+
+ORM 版（TypeORM 的实体锁与事务写法）见《MySQL 操作篇》的事务一节。
+
 ## 配套代码
 
-本篇的可运行示例在仓库 `node/mysql/code/MySQL 进阶`（CRUD / JOIN 基础脚本在 `code/MySQL 基础`，TypeORM 工程在 `code/Node.js 操作 MySQL`）。
+本篇的可运行示例在仓库 `node/mysql/code/MySQL 进阶`（演示库与造数 SQL 统一在 `code/sql/`，见篇首环境准备；mysql2 原生 CRUD / JOIN 脚本与 TypeORM 全解见《MySQL 操作篇》）。
 
 | 脚本 | npm script | 对应小节 |
 | --- | --- | --- |
-| `code/MySQL 进阶/sql/schema.sql` | `mysql -u root -p < sql/schema.sql` | 全篇共用（建库建表与索引设计） |
-| `code/MySQL 进阶/sql/seed.sql` | `mysql -u root -p mysql_demo < sql/seed.sql` | 全篇共用（10 万行测试数据） |
+| `code/sql/schema.sql` | `mysql -u root -p < sql/schema.sql` | 环境准备（建库建表与索引设计） |
+| `code/sql/seed.sql` | `mysql -u root -p mysql_demo < sql/seed.sql` | 环境准备（10 万行测试数据） |
 | `code/MySQL 进阶/sql/explain-cases.sql` | 在 MySQL 客户端逐条执行 | 索引原理：联合索引最左前缀 / EXPLAIN 分析慢查询 |
 | `code/MySQL 进阶/src/index.js` | `npm run index` | 索引原理（无索引 vs 有索引 10 万行实测） |
 | `code/MySQL 进阶/src/explain.js` | `npm run explain` | 索引原理：EXPLAIN 六列读法（9 条用例自动打印） |

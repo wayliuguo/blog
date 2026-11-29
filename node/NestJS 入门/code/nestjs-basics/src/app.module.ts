@@ -11,6 +11,7 @@ import { TransformInterceptor } from './common/transform.interceptor'
 import { ConfigModule } from './config/config.module'
 import { ConfigService } from './config/config.service'
 import { GreetingService } from './greeting/greeting.service'
+import { LifecycleDemoService } from './lifecycle/lifecycle-demo.service'
 import { OrdersModule } from './orders/orders.module'
 import { UsersModule } from './users/users.module'
 
@@ -24,6 +25,7 @@ import { UsersModule } from './users/users.module'
     controllers: [AppController],
     providers: [
         GreetingService,
+        LifecycleDemoService, // 生命周期钩子演示：启动与关闭时看 console
         // useClass：Token 是字符串 'GREETING'，Nest 会 new GreetingService() 后挂到这个 Token 上
         { provide: 'GREETING', useClass: GreetingService },
         // useFactory：需要运行时逻辑（或异步）时用，inject 声明工厂函数的依赖

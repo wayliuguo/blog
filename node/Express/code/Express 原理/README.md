@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Express 原理 | [Express 原理](../../Express%20%E6%BA%90%E7%A0%81%E5%88%86%E6%9E%90.md) | 配合源码逐行理解中间件与路由实现 |
 
-延伸阅读：[Express 基础](../../Express%20%E5%BF%AB%E9%80%9F%E5%85%A5%E9%97%A8.md)、[Express 模板](../../Express%20%E9%A1%B9%E7%9B%AE%E6%A8%A1%E6%9D%BF.md)
+延伸阅读：[Express 基础](../../Express%20基础.md)、[Express 电商项目](../Express%20%E7%94%B5%E5%95%86%E9%A1%B9%E7%9B%AE)（完整业务工程）
 
 ## 它实现了什么
 
