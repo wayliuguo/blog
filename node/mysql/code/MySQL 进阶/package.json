@@ -5,7 +5,6 @@
   "type": "commonjs",
   "main": "src/db.js",
   "scripts": {
-    "index": "node src/index.js",
     "explain": "node src/explain.js",
     "tx": "node src/transaction.js",
     "oversell": "node src/oversell.js",

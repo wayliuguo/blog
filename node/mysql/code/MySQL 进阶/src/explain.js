@@ -5,23 +5,24 @@ const { query, pool } = require('./db')
 
 // 每条用例：[中文目的, SQL]（SQL 用字面量，便于直接 EXPLAIN）
 const cases = [
-    ['等值查询：按 email 查找（唯一索引应命中）', "SELECT * FROM users WHERE email = 'user50000@example.com'"],
-    ['范围查询：主键 id 区间（应走 PRIMARY，type=range）', 'SELECT * FROM users WHERE id BETWEEN 1000 AND 2000'],
+    ['等值查询：按 email 查找（唯一索引应命中）', "SELECT * FROM users WHERE email = 'zhangsan@example.com'"],
+    ['范围查询：主键 id 区间（应走 PRIMARY，type=range）', 'SELECT * FROM users WHERE id BETWEEN 1 AND 3'],
     [
         '联合索引最左前缀【命中】：user_id 等值 + created_at 范围',
-        "SELECT * FROM orders WHERE user_id = 50000 AND created_at > '2024-01-01'"
+        "SELECT * FROM orders WHERE user_id = 1 AND created_at > '2024-01-01'"
     ],
     [
         '联合索引最左前缀【不命中】：只用 created_at，跳过 user_id',
         "SELECT * FROM orders WHERE created_at > '2024-01-01'"
     ],
-    ['覆盖索引：只查联合索引包含的列，无需回表', 'SELECT user_id, created_at FROM orders WHERE user_id = 50000'],
-    ['SELECT * 破坏覆盖：同样条件但查全列，需回表', 'SELECT * FROM orders WHERE user_id = 50000'],
+    ['覆盖索引：只查联合索引包含的列，无需回表', 'SELECT user_id, created_at FROM orders WHERE user_id = 1'],
+    ['SELECT * 破坏覆盖：同样条件但查全列，需回表', 'SELECT * FROM orders WHERE user_id = 1'],
     [
         '函数作用在索引列：UPPER(email) 使 uq_email 失效',
-        "SELECT * FROM users WHERE UPPER(email) = 'USER50000@EXAMPLE.COM'"
+        "SELECT * FROM users WHERE UPPER(email) = 'ZHANGSAN@EXAMPLE.COM'"
     ],
     ["左模糊 like '%x'：前缀模糊使索引失效", "SELECT * FROM users WHERE email LIKE '%example.com'"],
+    ["右模糊 like 'x%'：前缀匹配可走索引（范围扫描）", "SELECT * FROM users WHERE email LIKE 'zhang%'"],
     ['低区分度字段：status 无单列索引，全表扫描', 'SELECT * FROM users WHERE status = 1']
 ]
 
@@ -50,7 +51,7 @@ const cases = [
     console.log('ref：普通索引等值，少量行')
     console.log('range：索引范围扫描（BETWEEN / IN / > / <）')
     console.log('index：全索引扫描（比 ALL 好，因为只扫索引树）')
-    console.log('ALL：全表扫描，10 万行数据下要极力避免')
+    console.log('ALL：全表扫描，数据量大时要极力避免')
     console.log('Extra 看“Using index”=覆盖索引（无需回表）；“Using where”=回表后再过滤')
     console.log('rows 是估算扫描行数，越接近实际命中行数越好')
 

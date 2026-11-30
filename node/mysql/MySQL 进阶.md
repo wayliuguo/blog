@@ -1,40 +1,189 @@
 # MySQL 进阶
 
-## 环境准备：演示库与演示数据
+## 环境准备
 
-> 全篇所有场景共用同一套演示库 `mysql_demo`（users / products / orders / order_items / balance_log 五张表，10 万用户 / 1000 商品 / 1 万订单 / 2 万明细）。SQL 文件在仓库 `node/mysql/code/sql/`，本机有没有 mysql 客户端，对应两条路：
-
-### 方式一：本机装了 mysql 客户端
+### Docker 启动 MySQL 8.0
 
 ```bash
-mysql --default-character-set=utf8mb4 -u root -p < sql/schema.sql           # 建库 + 建表（含索引设计）
-mysql --default-character-set=utf8mb4 -u root -p mysql_demo < sql/seed.sql  # 造数：10 万用户 / 1000 商品 / 1 万订单 / 2 万明细
-```
-
-### 方式二：Docker（本机没装 mysql 客户端）
-
-```bash
-# 启动一个演示库（已建好容器的跳过这步）
+# 启动演示库（已建好容器的跳过这步）
 docker run -d --name mysql-demo -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=mysql_demo mysql:8.0
 
-# 等首次初始化完成（约半分钟）：docker logs mysql-demo 看到 "ready for connections" 再继续；
-# 太早连会报 PROTOCOL_CONNECTION_LOST——那是临时初始化服务器与正式服务器切换的间隙，不是配置错了
-
-# SQL 文件在宿主机上，PowerShell 不支持 < 重定向，拷进容器再执行；
-# --default-character-set=utf8mb4 不能省：不带时客户端按 latin1 导入，中文会变成「å•†å“_1」
-docker cp sql/schema.sql mysql-demo:/tmp/schema.sql
-docker cp sql/seed.sql mysql-demo:/tmp/seed.sql
-docker exec mysql-demo sh -c "mysql -uroot -proot --default-character-set=utf8mb4 < /tmp/schema.sql"
-docker exec mysql-demo sh -c "mysql -uroot -proot --default-character-set=utf8mb4 mysql_demo < /tmp/seed.sql"
+# 进入交互客户端
+# --default-character-set=utf8mb4 不能省：不带时客户端按 latin1 连接，中文会变成「å•†å“_1」）
+docker exec -it mysql-demo mysql -uroot -proot --default-character-set=utf8mb4
 ```
 
-造数是否成功，查一下量级即可：
+### 建库建表
 
 ```sql
-SELECT COUNT(*) FROM users;   -- 预期 100000
+-- 建库：统一用 utf8mb4，避免中文/emoji 乱码（utf8 只是 3 字节，存不了 emoji）
+CREATE DATABASE IF NOT EXISTS mysql_demo DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE mysql_demo;
+
+-- 用户表：登录、余额、账户状态
+-- phone / age 两列是给「索引失效实战」做隐式类型转换、OR 条件演示的
+CREATE TABLE users (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  email       VARCHAR(191)    NOT NULL,                 -- 登录账号
+  username    VARCHAR(64)     NOT NULL,
+  phone       VARCHAR(20)     DEFAULT NULL,             -- 手机号：故意用 VARCHAR 存，隐式类型转换的反面教材
+  age         INT             DEFAULT NULL,             -- 年龄：OR 条件里无索引一方的演示列
+  status      TINYINT         NOT NULL DEFAULT 1,        -- 1=正常 2=冻结 3=注销（低区分度，故意不建单列索引）
+  balance     DECIMAL(10,2)   NOT NULL DEFAULT 0.00,    -- 账户余额
+  version     INT             NOT NULL DEFAULT 1,        -- 乐观锁版本号
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  -- 为什么建唯一索引：email 是登录查询的高频等值条件，且必须全局唯一
+  UNIQUE KEY uq_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
+
+-- 商品表：库存是防超卖的关键字段
+CREATE TABLE products (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name        VARCHAR(128)    NOT NULL,
+  price       DECIMAL(10,2)   NOT NULL DEFAULT 0.00,
+  stock       INT             NOT NULL DEFAULT 0,        -- 库存
+  version     INT             NOT NULL DEFAULT 1,        -- 乐观锁版本号
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+  -- 为什么“不”给 stock 建单列索引：stock 区分度低（大量商品库存接近），
+  -- 且更新极频繁，单列索引几乎用不上还会拖慢写入。这是“低区分度字段不建索引”的反面教材。
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品表';
+
+-- 订单表：核心业务表
+CREATE TABLE orders (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id     BIGINT UNSIGNED NOT NULL,                 -- 下单用户
+  amount      DECIMAL(10,2)   NOT NULL DEFAULT 0.00,    -- 订单金额
+  status      TINYINT         NOT NULL DEFAULT 1,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  -- 为什么建联合索引 (user_id, created_at)：
+  -- “某用户的历史订单”几乎总是“按 user_id 等值 + 按 created_at 排序/范围”，
+  -- 联合索引能一次性命中等值并避免额外排序，还能覆盖只查这两列的查询。
+  KEY idx_user_created (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
+
+-- 订单明细表：一笔订单包含多个商品
+CREATE TABLE order_items (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  order_id    BIGINT UNSIGNED NOT NULL,
+  product_id  BIGINT UNSIGNED NOT NULL,
+  quantity    INT             NOT NULL DEFAULT 1,
+  price       DECIMAL(10,2)   NOT NULL DEFAULT 0.00,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_order (order_id),      -- 按订单查明细
+  KEY idx_product (product_id)   -- 按商品查被买记录
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单明细表';
+
+-- 余额流水表：事务演示里记录每一笔扣款/充值，便于核对账目
+CREATE TABLE balance_log (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id       BIGINT UNSIGNED NOT NULL,
+  change_amount DECIMAL(10,2)   NOT NULL,                -- 正=充值 负=消费
+  type          VARCHAR(16)     NOT NULL,               -- pay=消费 recharge=充值
+  created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='余额流水表';
+
+-- 账户表：「快照读与当前读」一节的演示表
+CREATE TABLE accounts (
+  id       INT           NOT NULL,
+  balance  DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='快照读/当前读演示表';
 ```
 
-> 后面每节不再重复交代数据来源，直接在这套数据上跑。文中的死锁案例、订单统计等小场景会临时补插几行演示数据，插的也是这五张表（或文中标注的临时表），不影响主库。
+### 插入演示数据
+
+```sql
+-- 用户 5 人：张三/李四/王五 是「有订单三人组」；
+-- 赵六（status=2 冻结）与钱七（零余额、无订单）用来演示 EXISTS / IN 的过滤效果
+INSERT INTO users (id, username, email, phone, age, status, balance, created_at) VALUES
+  (1, '张三', 'zhangsan@example.com', '13800138000', 28, 1, 1000.00, '2024-01-01 09:00:00'),
+  (2, '李四', 'lisi@example.com',     '13912345678', 25, 1,  500.00, '2024-01-01 09:00:00'),
+  (3, '王五', 'wangwu@example.com',   '13787654321', 32, 1,  300.00, '2024-01-01 09:00:00'),
+  (4, '赵六', 'zhaoliu@example.com',  '13611112222', 41, 2,  200.00, '2024-01-01 09:00:00'),
+  (5, '钱七', 'qianqi@example.com',   '13533334444', 19, 1,    0.00, '2024-01-01 09:00:00');
+
+-- 商品 5 件：商品 1 的 stock=100 是「库存扣减 / 防超卖」两节的实验基数
+INSERT INTO products (id, name, price, stock) VALUES
+  (1, '无线蓝牙耳机',   199.00, 100),
+  (2, '机械键盘',       399.00,  50),
+  (3, 'USB-C 充电线',    29.90, 200),
+  (4, '笔记本电脑支架',  89.00,  80),
+  (5, '鼠标垫',          19.90, 150);
+
+-- 订单 12 笔（status=1 已完成）：前 6 笔给「SQL 执行顺序」报表，后 6 笔补齐 1/2/3 月给「按月统计」
+INSERT INTO orders (user_id, amount, status, created_at) VALUES
+  (1,   99.90, 1, '2024-01-15 10:00:00'),  -- id=1  张三
+  (1,  199.00, 1, '2024-02-20 14:30:00'),  -- id=2  张三
+  (1,  299.50, 1, '2024-03-10 09:15:00'),  -- id=3  张三
+  (2,   59.90, 1, '2024-01-25 16:00:00'),  -- id=4  李四
+  (2,  129.00, 1, '2024-02-18 11:00:00'),  -- id=5  李四
+  (3,  499.00, 1, '2024-03-05 08:00:00'),  -- id=6  王五
+  (1,  599.00, 1, '2024-01-05 10:00:00'),  -- id=7  张三
+  (2,  320.00, 1, '2024-01-15 14:30:00'),  -- id=8  李四
+  (3,  780.00, 1, '2024-02-10 09:00:00'),  -- id=9  王五
+  (1,  450.00, 1, '2024-02-20 11:00:00'),  -- id=10 张三
+  (2, 1200.00, 1, '2024-03-05 08:30:00'),  -- id=11 李四
+  (3,  650.00, 1, '2024-03-18 16:00:00');  -- id=12 王五
+
+-- 订单明细 7 行：「商品推荐」一节——张三（订单 1）和李四（订单 4）都买过耳机，
+-- 张三还买了充电线/键盘/支架/鼠标垫（订单 1~3），李四又买了键盘（订单 5）
+INSERT INTO order_items (order_id, product_id, quantity, price) VALUES
+  (1, 1, 1, 199.00),
+  (1, 3, 2,  29.90),
+  (2, 2, 1, 399.00),
+  (3, 4, 1,  89.00),
+  (3, 5, 1,  19.90),
+  (4, 1, 1, 199.00),
+  (5, 2, 1, 399.00);
+
+-- 余额流水 4 笔：与初始余额一一对应，账目有出处
+INSERT INTO balance_log (user_id, change_amount, type, created_at) VALUES
+  (1, 1000.00, 'recharge', '2024-01-01 09:00:00'),
+  (2,  500.00, 'recharge', '2024-01-01 09:00:00'),
+  (3,  300.00, 'recharge', '2024-01-01 09:00:00'),
+  (4,  200.00, 'recharge', '2024-01-01 09:00:00');
+
+-- 快照读演示账户：balance=1000，与「快照读与当前读」一节的示例对齐
+INSERT INTO accounts (id, balance) VALUES (1, 1000.00);
+```
+
+### 校验
+
+```sql
+SELECT 'users'       AS tbl, COUNT(*) AS cnt FROM users
+UNION ALL SELECT 'products',    COUNT(*) FROM products
+UNION ALL SELECT 'orders',      COUNT(*) FROM orders
+UNION ALL SELECT 'order_items', COUNT(*) FROM order_items
+UNION ALL SELECT 'balance_log', COUNT(*) FROM balance_log
+UNION ALL SELECT 'accounts',    COUNT(*) FROM accounts;
+-- 预期：5 / 5 / 12 / 7 / 4 / 1
+
+SELECT stock FROM products WHERE id = 1;   -- 预期 100（防超卖实验基数）
+SELECT balance FROM users WHERE id = 1;    -- 预期 1000.00（死锁/事务实验基数）
+```
+
+### 场景与数据对照
+
+下文每节不再重复 INSERT，直接在这套数据上验证。
+
+| 下文场景 | 用到的数据 |
+| --- | --- |
+| EXPLAIN 十条用例 | users / orders 全部 |
+| SQL 执行顺序：订单统计报表 | orders 前 6 笔（id 1~6） |
+| 按月统计销售额 | orders 全部 12 笔 |
+| EXISTS / IN、关联子查询 | users 5 人（赵六、钱七无订单）+ orders 12 笔 |
+| 商品推荐 | order_items 7 行 + products 5 件 |
+| 库存扣减 / 防超卖 | products id=1（stock=100） |
+| 死锁 AB-BA | users id=1 张三（余额 1000）/ id=2 李四（余额 500） |
+| MVCC：快照读与当前读 | accounts id=1（balance=1000） |
+| 索引失效实战 | users 的 phone / age / username 列 |
+| 慢查询排查 | orders 的 12 笔订单（时间索引 idx_created_at 在该节现建） |
 
 ## 索引原理
 
@@ -55,17 +204,14 @@ CREATE INDEX idx_name ON users(username);
 
 ### EXPLAIN 分析慢查询
 
-任何拿不准的 SQL，先 EXPLAIN 一下——不会实际执行，优化器把执行计划直接摆给你看（用例逐字来自配套清单，10 万行 users 数据可直接跑）：
-
-> 摘自 `code/MySQL 进阶/sql/explain-cases.sql`（在 MySQL 客户端逐条执行）
+任何拿不准的 SQL，先 EXPLAIN 一下——不会实际执行，优化器把执行计划直接摆给你看（用例逐字来自配套清单，环境准备的演示数据可直接跑）：
 
 ```sql
--- ① 等值查询（唯一索引）：验证 email 唯一索引命中
 --    预期：走 uq_email，type = const（唯一索引等值，最多一行）
-EXPLAIN SELECT * FROM users WHERE email = 'user50000@example.com';
+EXPLAIN SELECT * FROM users WHERE email = 'zhangsan@example.com';
 ```
 
-![image-20261127201740866](image-20261127201740866.png)
+![image-20261130110618411](image-20261130110618411.png)
 
 - **id**：查询序号。id 相同从上往下执行；id 越大越先执行（子查询、派生表先跑）。
 - **select_type**：查询的类型。
@@ -104,29 +250,29 @@ EXPLAIN SELECT * FROM users WHERE email = 'user50000@example.com';
 
 配套库的订单表建了联合索引 `idx_user_created (user_id, created_at)`（建表语句见第 1 篇表设计）。最左前缀意味着：只有从最左列 `user_id` 开始的查询才用得上它。拿上面的判读标准，验证正反两例：
 
-> 摘自 `code/MySQL 进阶/sql/explain-cases.sql`（在 MySQL 客户端逐条执行）
-
 ```sql
 -- ③ 联合索引最左前缀【命中】：user_id 等值 + created_at 范围
 --    预期：key = idx_user_created，type = range（等值+范围都能用上联合索引）
-EXPLAIN SELECT * FROM orders WHERE user_id = 50000 AND created_at > '2024-01-01';
+EXPLAIN SELECT * FROM orders WHERE user_id = 1 AND created_at > '2024-01-01';
+```
 
+![image-20261130110731494](image-20261130110731494.png)
+
+```sql
 -- ④ 联合索引最左前缀【不命中】：跳过 user_id，只用 created_at
---    预期：key = NULL，type = ALL，rows 接近全表（全表扫描）
+--    预期：key = NULL，type = ALL，rows = 12（全表扫描——idx_user_created 缺了最左列就用不上）
 EXPLAIN SELECT * FROM orders WHERE created_at > '2024-01-01';
 ```
 
-![image-20261127201859404](image-20261127201859404.png)
-
-![image-20261127202019764](image-20261127202019764.png)
+![image-20261130110813236](image-20261130110813236.png)
 
 ### EXPLAIN 跑起来的结果
 
-`npm run explain` 批量跑 9 条典型用例，每条打印 `type / possible_keys / key / rows / filtered / Extra` 六列，console 输出如下：
+`npm run explain` 批量跑 10 条典型用例，每条打印 `type / possible_keys / key / rows / filtered / Extra` 六列，console 输出如下（演示库：users 5 行 / orders 12 行）：
 
 ```text
 === 等值查询：按 email 查找（唯一索引应命中） ===
-SQL: SELECT * FROM users WHERE email = 'user50000@example.com'
+SQL: SELECT * FROM users WHERE email = 'zhangsan@example.com'
 ┌─────────┬─────────┬───────────────┬────────────┬──────┬──────────┬───────┐
 │ (index) │ type    │ possible_keys │ key        │ rows │ filtered │ Extra │
 ├─────────┼─────────┼───────────────┼────────────┼──────┼──────────┼───────┤
@@ -134,19 +280,19 @@ SQL: SELECT * FROM users WHERE email = 'user50000@example.com'
 └─────────┴─────────┴───────────────┴────────────┴──────┴──────────┴───────┘
 
 === 范围查询：主键 id 区间（应走 PRIMARY，type=range） ===
-SQL: SELECT * FROM users WHERE id BETWEEN 1000 AND 2000
+SQL: SELECT * FROM users WHERE id BETWEEN 1 AND 3
 ┌─────────┬─────────┬───────────────┬───────────┬──────┬──────────┬───────────────┐
 │ (index) │ type    │ possible_keys │ key       │ rows │ filtered │ Extra         │
 ├─────────┼─────────┼───────────────┼───────────┼──────┼──────────┼───────────────┤
-│ 0       │ 'range' │ 'PRIMARY'     │ 'PRIMARY' │ 1001 │ 100      │ 'Using where' │
+│ 0       │ 'range' │ 'PRIMARY'     │ 'PRIMARY' │ 3    │ 100      │ 'Using where' │
 └─────────┴─────────┴───────────────┴───────────┴──────┴──────────┴───────────────┘
 
 === 联合索引最左前缀【命中】：user_id 等值 + created_at 范围 ===
-SQL: SELECT * FROM orders WHERE user_id = 50000 AND created_at > '2024-01-01'
+SQL: SELECT * FROM orders WHERE user_id = 1 AND created_at > '2024-01-01'
 ┌─────────┬─────────┬────────────────────┬────────────────────┬──────┬──────────┬─────────────────────────┐
 │ (index) │ type    │ possible_keys      │ key                │ rows │ filtered │ Extra                   │
 ├─────────┼─────────┼────────────────────┼────────────────────┼──────┼──────────┼─────────────────────────┤
-│ 0       │ 'range' │ 'idx_user_created' │ 'idx_user_created' │ 1    │ 100      │ 'Using index condition' │
+│ 0       │ 'range' │ 'idx_user_created' │ 'idx_user_created' │ 5    │ 100      │ 'Using index condition' │
 └─────────┴─────────┴────────────────────┴────────────────────┴──────┴──────────┴─────────────────────────┘
 
 === 联合索引最左前缀【不命中】：只用 created_at，跳过 user_id ===
@@ -154,48 +300,56 @@ SQL: SELECT * FROM orders WHERE created_at > '2024-01-01'
 ┌─────────┬───────┬───────────────┬─────┬──────┬──────────┬───────────────┐
 │ (index) │ type  │ possible_keys │ key │ rows │ filtered │ Extra         │
 ├─────────┼───────┼───────────────┼─────┼──────┼──────────┼───────────────┤
-│ 0       │ 'ALL' │ ''            │ ''  │ 9774 │ 33.33    │ 'Using where' │
+│ 0       │ 'ALL' │ ''            │ ''  │ 12   │ 33.33    │ 'Using where' │
 └─────────┴───────┴───────────────┴─────┴──────┴──────────┴───────────────┘
 
 === 覆盖索引：只查联合索引包含的列，无需回表 ===
-SQL: SELECT user_id, created_at FROM orders WHERE user_id = 50000
+SQL: SELECT user_id, created_at FROM orders WHERE user_id = 1
 ┌─────────┬───────┬────────────────────┬────────────────────┬──────┬──────────┬───────────────┐
 │ (index) │ type  │ possible_keys      │ key                │ rows │ filtered │ Extra         │
 ├─────────┼───────┼────────────────────┼────────────────────┼──────┼──────────┼───────────────┤
-│ 0       │ 'ref' │ 'idx_user_created' │ 'idx_user_created' │ 1    │ 100      │ 'Using index' │
+│ 0       │ 'ref' │ 'idx_user_created' │ 'idx_user_created' │ 5    │ 100      │ 'Using index' │
 └─────────┴───────┴────────────────────┴────────────────────┴──────┴──────────┴───────────────┘
 
 === SELECT * 破坏覆盖：同样条件但查全列，需回表 ===
-SQL: SELECT * FROM orders WHERE user_id = 50000
+SQL: SELECT * FROM orders WHERE user_id = 1
 ┌─────────┬───────┬────────────────────┬────────────────────┬──────┬──────────┬───────┐
 │ (index) │ type  │ possible_keys      │ key                │ rows │ filtered │ Extra │
 ├─────────┼───────┼────────────────────┼────────────────────┼──────┼──────────┼───────┤
-│ 0       │ 'ref' │ 'idx_user_created' │ 'idx_user_created' │ 1    │ 100      │ ''    │
+│ 0       │ 'ref' │ 'idx_user_created' │ 'idx_user_created' │ 5    │ 100      │ ''    │
 └─────────┴───────┴────────────────────┴────────────────────┴──────┴──────────┴───────┘
 
 === 函数作用在索引列：UPPER(email) 使 uq_email 失效 ===
-SQL: SELECT * FROM users WHERE UPPER(email) = 'USER50000@EXAMPLE.COM'
-┌─────────┬───────┬───────────────┬─────┬───────┬──────────┬───────────────┐
-│ (index) │ type  │ possible_keys │ key │ rows  │ filtered │ Extra         │
-├─────────┼───────┼───────────────┼─────┼───────┼──────────┼───────────────┤
-│ 0       │ 'ALL' │ ''            │ ''  │ 99764 │ 100      │ 'Using where' │
-└─────────┴───────┴───────────────┴─────┴───────┴──────────┴───────────────┘
+SQL: SELECT * FROM users WHERE UPPER(email) = 'ZHANGSAN@EXAMPLE.COM'
+┌─────────┬───────┬───────────────┬─────┬──────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys │ key │ rows │ filtered │ Extra         │
+├─────────┼───────┼───────────────┼─────┼──────┼──────────┼───────────────┤
+│ 0       │ 'ALL' │ ''            │ ''  │ 5    │ 100      │ 'Using where' │
+└─────────┴───────┴───────────────┴─────┴──────┴──────────┴───────────────┘
 
 === 左模糊 like '%x'：前缀模糊使索引失效 ===
 SQL: SELECT * FROM users WHERE email LIKE '%example.com'
-┌─────────┬───────┬───────────────┬─────┬───────┬──────────┬───────────────┐
-│ (index) │ type  │ possible_keys │ key │ rows  │ filtered │ Extra         │
-├─────────┼───────┼───────────────┼─────┼───────┼──────────┼───────────────┤
-│ 0       │ 'ALL' │ ''            │ ''  │ 99764 │ 11.11    │ 'Using where' │
-└─────────┴───────┴───────────────┴─────┴───────┴──────────┴───────────────┘
+┌─────────┬───────┬───────────────┬─────┬──────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys │ key │ rows │ filtered │ Extra         │
+├─────────┼───────┼───────────────┼─────┼──────┼──────────┼───────────────┤
+│ 0       │ 'ALL' │ ''            │ ''  │ 5    │ 20       │ 'Using where' │
+└─────────┴───────┴───────────────┴─────┴──────┴──────────┴───────────────┘
+
+=== 右模糊 like 'x%'：前缀匹配可走索引（范围扫描） ===
+SQL: SELECT * FROM users WHERE email LIKE 'zhang%'
+┌─────────┬─────────┬───────────────┬────────────┬──────┬──────────┬─────────────────────────┐
+│ (index) │ type    │ possible_keys │ key        │ rows │ filtered │ Extra                   │
+├─────────┼─────────┼───────────────┼────────────┼──────┼──────────┼─────────────────────────┤
+│ 0       │ 'range' │ 'uq_email'    │ 'uq_email' │ 1    │ 100      │ 'Using index condition' │
+└─────────┴─────────┴───────────────┴────────────┴──────┴──────────┴─────────────────────────┘
 
 === 低区分度字段：status 无单列索引，全表扫描 ===
 SQL: SELECT * FROM users WHERE status = 1
-┌─────────┬───────┬───────────────┬─────┬───────┬──────────┬───────────────┐
-│ (index) │ type  │ possible_keys │ key │ rows  │ filtered │ Extra         │
-├─────────┼───────┼───────────────┼─────┼───────┼──────────┼───────────────┤
-│ 0       │ 'ALL' │ ''            │ ''  │ 99764 │ 10       │ 'Using where' │
-└─────────┴───────┴───────────────┴─────┴───────┴──────────┴───────────────┘
+┌─────────┬───────┬───────────────┬─────┬──────┬──────────┬───────────────┐
+│ (index) │ type  │ possible_keys │ key │ rows │ filtered │ Extra         │
+├─────────┼───────┼───────────────┼─────┼──────┼──────────┼───────────────┤
+│ 0       │ 'ALL' │ ''            │ ''  │ 5    │ 20       │ 'Using where' │
+└─────────┴───────┴───────────────┴─────┴──────┴──────────┴───────────────┘
 ```
 
 ## MySQL 执行顺序
@@ -213,7 +367,32 @@ HAVING  分组条件              -- 5. 过滤分组
  LIMIT  数量 OFFSET 偏移       -- 8. 分页
 ```
 
-**记忆口诀**：FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
+- **记忆口诀**：FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
+
+- 示例：
+
+  ```
+  SELECT
+      u.id,
+      u.username,
+      COUNT(o.id) AS order_count,
+      SUM(o.amount) AS total_amount
+  FROM users u
+  LEFT JOIN orders o ON o.user_id = u.id
+  WHERE o.status = 1          -- 只统计已完成的订单
+    AND o.created_at >= '2024-01-01'    -- 统计今年的数据
+  GROUP BY u.id, u.username                 -- 按用户分组
+  HAVING total_amount > 100             -- 过滤总金额 > 100 的用户
+  ORDER BY total_amount DESC            -- 降序排列
+  LIMIT 10;                             -- 取前 10 名
+  ```
+
+- **WHERE 和 HAVING 的区别**：
+
+  - WHERE 在分组前过滤行，不能使用聚合函数；
+  - HAVING 在分组后过滤组，只能使用聚合函数或 GROUP BY 中的列。
+
+- **为什么 HAVING 能用 SELECT 别名（如 `total_amount`）？**： 这是 MySQL 对标准的扩展：聚合值在 GROUP BY 分组阶段已逐组算好，HAVING 引用别名只是把它解析回对应的聚合表达式。标准可移植写法是 `HAVING SUM(o.amount) > 100`（PostgreSQL 等严格数据库不允许用别名）
 
 ### 生产场景：订单统计报表
 
@@ -231,22 +410,6 @@ HAVING  分组条件              -- 5. 过滤分组
 |:---|:---|:---|:---|:---|
 | `INT` 主键自增 | `INT` 非空→users.id | `DECIMAL(10,2)` 非空 | `VARCHAR(20)` 非空 | `DATETIME` 默认当前时间 |
 
-#### 示例数据
-```sql
-INSERT INTO users (id, username, email) VALUES
-  (1, '张三', 'zhangsan@example.com'),
-  (2, '李四', 'lisi@example.com'),
-  (3, '王五', 'wangwu@example.com');
-
-INSERT INTO orders (user_id, amount, status, created_at) VALUES
-  (1, 99.9, 1, '2024-01-15 10:00:00'),
-  (1, 199.0, 1, '2024-02-20 14:30:00'),
-  (1, 299.5, 1, '2024-03-10 09:15:00'),
-  (2, 59.9, 1, '2024-01-25 16:00:00'),
-  (2, 129.0, 1, '2024-02-18 11:00:00'),
-  (3, 499.0, 1, '2024-03-05 08:00:00');
-```
-
 #### 查询语句
 ```sql
 -- 需求：统计每个用户的订单总额，只显示总金额超过 100 的用户，按金额降序 Top 10
@@ -260,9 +423,17 @@ LEFT JOIN orders o ON o.user_id = u.id
 WHERE o.status = 1          -- 只统计已完成的订单
   AND o.created_at >= '2024-01-01'    -- 统计今年的数据
 GROUP BY u.id, u.username                 -- 按用户分组
-HAVING total_amount > 100             -- 过滤总金额 > 500 的用户
+HAVING total_amount > 100             -- 过滤总金额 > 100 的用户
 ORDER BY total_amount DESC            -- 降序排列
 LIMIT 10;                             -- 取前 10 名
+```
+
+**在这套数据上的预期结果**（12 笔订单都在 2024 年，三人全部入选）：
+
+```text
+王五  3 笔  1929.00    （499 + 780 + 650）
+李四  4 笔  1708.90    （59.9 + 129 + 320 + 1200）
+张三  5 笔  1647.40    （99.9 + 199 + 299.5 + 599 + 450）
 ```
 
 **执行顺序拆解**：
@@ -274,29 +445,16 @@ LIMIT 10;                             -- 取前 10 名
 6. `ORDER BY total_amount DESC` → 排序
 7. `LIMIT 10` → 截取前 10 条
 
-> **WHERE 和 HAVING 的区别**：WHERE 在分组前过滤行，不能使用聚合函数；HAVING 在分组后过滤组，只能使用聚合函数或 GROUP BY 中的列。
->
-> **为什么 HAVING 能用 SELECT 别名（如 `total_amount`）？** 这是 MySQL 对标准的扩展：聚合值在 GROUP BY 分组阶段已逐组算好，HAVING 引用别名只是把它解析回对应的聚合表达式。标准可移植写法是 `HAVING SUM(o.amount) > 500`（PostgreSQL 等严格数据库不允许用别名）。注意 **WHERE 不能用 SELECT 别名**——它真正先执行，MySQL 不做这个扩展。
-
 ### 生产场景：按月份统计销售额
 
 #### 表结构
-（复用上方 `orders` 表，无需额外建表）
-
-#### 示例数据
-```sql
-INSERT INTO orders (user_id, amount, status, created_at) VALUES
-  (1, 599.0, 1, '2024-01-05 10:00:00'),
-  (2, 320.0, 1, '2024-01-15 14:30:00'),
-  (3, 780.0, 1, '2024-02-10 09:00:00'),
-  (1, 450.0, 1, '2024-02-20 11:00:00'),
-  (2, 1200.0, 1, '2024-03-05 08:30:00'),
-  (3, 650.0, 1, '2024-03-18 16:00:00');
-```
+| id             | user_id             | amount               | status             | created_at              |
+| :------------- | :------------------ | :------------------- | :----------------- | :---------------------- |
+| `INT` 主键自增 | `INT` 非空→users.id | `DECIMAL(10,2)` 非空 | `VARCHAR(20)` 非空 | `DATETIME` 默认当前时间 |
 
 #### 查询语句
 ```sql
--- 需求：按月统计 2026 年各月销售额，并计算环比增长
+-- 需求：按月统计 2024 年各月销售额，并计算环比增长
 SELECT
     DATE_FORMAT(o.created_at, '%Y-%m') AS month,
     COUNT(DISTINCT o.id) AS order_count,
@@ -307,11 +465,19 @@ SELECT
         / LAG(SUM(o.amount)) OVER (ORDER BY DATE_FORMAT(o.created_at, '%Y-%m')) * 100, 2
     ) AS growth_rate
 FROM orders o
-WHERE o.created_at >= '2026-01-01'
-  AND o.created_at < '2027-01-01'
+WHERE o.created_at >= '2024-01-01'
+  AND o.created_at < '2025-01-01'
   AND o.status = 1
 GROUP BY DATE_FORMAT(o.created_at, '%Y-%m')
 ORDER BY month;
+```
+
+**在这套数据上的预期结果**：
+
+```text
+2024-01  4 笔  1078.80  prev NULL    growth NULL
+2024-02  4 笔  1558.00  prev 1078.80 growth 44.42
+2024-03  4 笔  2648.50  prev 1558.00 growth 69.99
 ```
 
 ## 子查询实战
@@ -337,11 +503,13 @@ WHERE EXISTS (
 SELECT id, username, email
 FROM users u
 WHERE u.id IN (
-    SELECT DISTINCT user_id // 注意这里的集合是user_id 才是两张表的id匹配
+    SELECT DISTINCT user_id  -- 注意这里的集合是 user_id 才是两张表的 id 匹配
     FROM orders
     WHERE status = 1
 );
 ```
+
+**在这套数据上的预期结果**：两条查询都只返回张三 / 李四 / 王五——赵六、钱七没下过订单，被 EXISTS / IN 过滤掉。
 
 ### EXISTS vs IN 性能对比
 
@@ -376,6 +544,8 @@ JOIN users u ON u.id = o.user_id
 WHERE o.rn = 1;
 ```
 
+**在这套数据上的预期结果**：每人最新一笔——张三 2024-03-10（订单 3）/ 李四 2024-03-05 08:30（订单 11）/ 王五 2024-03-18（订单 12），两种写法结果一致。
+
 **窗口函数写法逐片段解析：**
 
 | 片段 | 作用 |
@@ -402,39 +572,22 @@ WHERE o.rn = 1;
 |:---|:---|:---|:---|:---|
 | `INT` 主键自增 | `INT` 非空→orders.id | `INT` 非空→products.id | `INT` 非空 默认1 | `DECIMAL(10,2)` 非空 |
 
-#### 示例数据
-```sql
-INSERT INTO products (id, name, price) VALUES
-  (1001, '无线蓝牙耳机', 199.0),
-  (1002, '机械键盘', 399.0),
-  (1003, 'USB-C 充电线', 29.9),
-  (1004, '笔记本电脑支架', 89.0),
-  (1005, '鼠标垫', 19.9);
 
-INSERT INTO order_items (order_id, product_id, quantity, price) VALUES
-  (1, 1001, 1, 199.0),   -- 张三买了耳机
-  (1, 1003, 2, 29.9),    -- 也买了充电线
-  (2, 1002, 1, 399.0),   -- 李四买了键盘
-  (3, 1004, 1, 89.0),    -- 王五买了支架
-  (3, 1005, 1, 19.9),    -- 也买了鼠标垫
-  (4, 1001, 1, 199.0),   -- 张三又买了耳机
-  (5, 1002, 1, 399.0);   -- 李四又买了键盘
-```
 
 #### 查询语句
 ```sql
--- 查询：购买了商品 1001（无线蓝牙耳机）的用户还买了什么
+-- 查询：购买了商品 1（无线蓝牙耳机）的用户还买了什么
 -- 生产场景：电商详情页"看了又看"推荐模块
 SELECT DISTINCT p.name, COUNT(*) AS buy_count
 FROM orders o
 JOIN order_items oi ON oi.order_id = o.id
 JOIN products p ON p.id = oi.product_id
 WHERE o.user_id IN (
-    -- 找到买过商品 1001 的用户
+    -- 找到买过商品 1 的用户
     SELECT DISTINCT o2.user_id
     FROM orders o2
     JOIN order_items oi2 ON oi2.order_id = o2.id
-    WHERE oi2.product_id = 1001
+    WHERE oi2.product_id = 1
 )
 AND oi.product_id != 1001           -- 排除商品 A 本身
 GROUP BY p.id, p.name
@@ -442,9 +595,18 @@ ORDER BY buy_count DESC
 LIMIT 10;
 ```
 
+**在这套数据上的预期结果**：买过耳机（商品 1）的是张三（订单 1）和李四（订单 4），排除耳机本身后，两人买过的其他商品共 4 样：
+
+```text
+机械键盘            2   （张三订单 2 + 李四订单 5 各买一次）
+USB-C 充电线        1   （张三订单 1）
+笔记本电脑支架      1   （张三订单 3）
+鼠标垫              1   （张三订单 3）
+```
+
 ## 事务与锁
 
-### ACID 特性
+### 事务基础：ACID 特性
 
 | 特性 | 说明 | 例子 |
 |------|------|------|
@@ -478,6 +640,39 @@ await conn.query('INSERT INTO balance_log (user_id, change_amount, type, created
 await conn.commit() // 5. 全部成功，提交
 ```
 
+### 并发三大问题：脏读、不可重复读、幻读
+
+事务隔离会带来以下问题（隔离级别不够时才会发生，见下一节表格）：
+
+- **脏读（Dirty Read）——读到了别人未提交、可能回滚的数据**
+
+```text
+会话 A：UPDATE accounts SET balance = 900 WHERE id = 1;   -- 未提交
+会话 B：SELECT balance FROM accounts WHERE id = 1;        -- 读到 900（隔离级别不够时）
+会话 A：ROLLBACK;                                         -- 900 从未真实存在过
+```
+
+- **不可重复读（Non-repeatable Read）——同一事务内，同一行的两次读取结果不同（针对 UPDATE）**
+
+```text
+会话 B：BEGIN;
+会话 B：SELECT balance FROM accounts WHERE id = 1;        -- 第一次读：1000
+会话 A：UPDATE accounts SET balance = 900 WHERE id = 1; COMMIT;
+会话 B：SELECT balance FROM accounts WHERE id = 1;        -- 第二次读：900（同一事务里值变了）
+```
+
+- **幻读（Phantom Read）——同一事务内，同一条件的两次读取行数不同（针对 INSERT/DELETE）**
+
+```text
+会话 B：BEGIN;
+会话 B：SELECT COUNT(*) FROM orders WHERE user_id = 1;    -- 第一次读：5 行
+会话 A：INSERT INTO orders (user_id, amount, status, created_at)
+            VALUES (1, 88.00, 1, NOW()); COMMIT;
+会话 B：SELECT COUNT(*) FROM orders WHERE user_id = 1;    -- 第二次读：6 行（多出"幻影行"）
+```
+
+一句话区分：**脏读=读到未提交；不可重复读=同一行的值变了（UPDATE）；幻读=结果集的行数变了（INSERT / DELETE）。**
+
 ### 四种隔离级别
 
 | 隔离级别 | 脏读 | 不可重复读 | 幻读 | 性能 |
@@ -499,7 +694,61 @@ MVCC 是 InnoDB 实现隔离级别的核心机制：
 
 **简单理解**：MVCC 让"读"不阻塞"写"，"写"不阻塞"读"。
 
+#### 快照读与当前读
+
+MVCC 带来一个容易踩坑的区别：同样是 `SELECT`，读到的数据版本可能完全不同。理解它，是写对并发控制逻辑的前提。
+
+`accounts` 表已随环境准备建好（id=1，balance=1000），开两个会话可直接复现下面这段：
+
+```sql
+-- 会话 A
+BEGIN;
+UPDATE accounts SET balance = balance - 100 WHERE id = 1;  -- 改了但没提交
+
+-- 会话 B（RR 隔离级别）
+SELECT balance FROM accounts WHERE id = 1;  -- 读到旧值 1000（快照读，不受 A 影响）
+```
+
+两类读的区别：
+
+| 类型 | 语句 | 读取的版本 | 是否加锁 |
+|------|------|-----------|----------|
+| 快照读（Snapshot Read） | 普通 `SELECT` | 事务开始时的快照（MVCC 多版本） | 不加锁，读不阻塞写 |
+| 当前读（Current Read） | `SELECT ... FOR UPDATE` / `UPDATE` / `DELETE` / `SELECT ... LOCK IN SHARE MODE` | 最新已提交版本 | 加锁，保证读到最新 |
+
+```sql
+-- 当前读：读到 A 已修改、但被行锁阻塞，等 A 提交后才能拿到最新值
+SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;  -- 当前读 + 排他锁
+```
+
+常见误区：
+
+1. 以为"我刚 UPDATE 了，别人 SELECT 一定能看到"——普通 SELECT 是快照读，RR 下别的事务看不到你的未提交改动。
+2. 以为"FOR UPDATE 只是加锁"——它同时把读升级成当前读，读到的是最新已提交数据，这是实现"防超卖"的基石。
+3. 在 RR 下，同一事务内两次普通 SELECT 结果一致（可重复读），但 `UPDATE` 用的是当前读，可能基于别人改过的版本计算，要小心。
+
+> 心智模型：SELECT 默认"看旧版本"，FOR UPDATE / UPDATE / DELETE 才"看最新版本并加锁"。写并发控制逻辑时，务必用当前读，别依赖快照读。
+
 ### 锁类型详解
+
+先分清两种**锁模式**（对同一行的读写权限）：
+
+| 锁模式 | 语句 | 其他事务能否读 | 能否改/删 |
+|--------|------|---------------|-----------|
+| 排他锁（X Lock） | `SELECT ... FOR UPDATE` / `UPDATE` / `DELETE` | 只能快照读（当前读会被阻塞） | 不能 |
+| 共享锁（S Lock） | `SELECT ... LOCK IN SHARE MODE`（8.0 写法 `FOR SHARE`） | 可以（也能再加共享锁） | 不能 |
+
+再按**锁粒度**看 InnoDB 的行级锁家族。以 users 表主键 id 1~5 为例：
+
+```text
+索引记录：       [1]        [2]        [3]        [4]        [5]
+Next-Key 区间：(−∞,1]    (1,2]     (2,3]     (3,4]     (4,5]    (5,+∞)
+                          └── Next-Key Lock = 间隙 + 记录（左开右闭）──┘
+
+行锁（Record Lock）  ：只锁记录本身        WHERE id = 2              → 锁 [2]
+间隙锁（Gap Lock）   ：只锁记录之间的空隙  WHERE id > 2 AND id < 4   → 锁 (2,4) 的空隙，防插入
+Next-Key Lock       ：间隙 + 记录         WHERE id <= 3             → 锁 (2,3]
+```
 
 ```sql
 -- 行锁（Record Lock）：锁住索引记录
@@ -508,21 +757,56 @@ SELECT * FROM users WHERE id = 1 FOR UPDATE;  -- 锁住 id=1 的行
 
 -- 表锁：锁住整张表
 -- 不走索引时，InnoDB 会锁住所有行（等价于表锁）
-SELECT * FROM users WHERE username = 'user_50000' FOR UPDATE;  -- username 无索引 → 锁全表
+SELECT * FROM users WHERE username = '张三' FOR UPDATE;  -- username 无索引 → 锁全表
 
 -- 间隙锁（Gap Lock）：锁住索引记录之间的间隙，防止幻读
 -- 只在可重复读（RR）级别生效
--- 锁住 id > 10 AND id < 20 的间隙，不允许插入 id=15 的记录
-SELECT * FROM users WHERE id BETWEEN 10 AND 20 FOR UPDATE;
+-- 锁住 id > 2 AND id < 4 的间隙，不允许插入 id=3 的记录
+SELECT * FROM users WHERE id BETWEEN 2 AND 4 FOR UPDATE;
 
 -- Next-Key Lock：行锁 + 间隙锁，InnoDB 默认的锁机制
--- 锁住 id=10 的行，以及 (5, 10] 的间隙
-SELECT * FROM users WHERE id > 5 AND id <= 10 FOR UPDATE;
+-- 锁住 id=3 的行，以及 (2, 3] 的间隙
+SELECT * FROM users WHERE id > 2 AND id <= 3 FOR UPDATE;
 ```
 
-### 生产场景：库存扣减（行锁）
+### 乐观锁与悲观锁
 
-表结构和测试数据直接用篇首环境准备造好的 `products` 表（商品表，`stock` 是库存列；1000 个商品由 `seed.sql` 造好）。
+两种并发控制思路：**悲观锁**假设冲突总会发生，先加锁再操作；**乐观锁**假设冲突很少，提交时才校验，冲突就重试。
+
+| 方案 | 做法 | 优点 | 缺点 | 适用 |
+|------|------|------|------|------|
+| 原子 UPDATE（推荐） | `SET balance = balance - 1 WHERE ... AND balance >= 1` | 简单、无锁等待、天然防超卖 | 只能表达"够不够" | 额度/库存扣减 |
+| 乐观锁 version | `UPDATE ... SET balance=..., version=version+1 WHERE version=?` | 无锁、适合多字段冲突 | 冲突要重试，高冲突下自旋多 | 偶发并发更新 |
+| 悲观锁 FOR UPDATE | 先 `SELECT ... FOR UPDATE` 锁住行再 UPDATE | 逻辑直观、强一致 | 锁持有期间阻塞别人，易拖慢 | 扣减前需跨表校验 |
+
+> 决策模型：纯"扣减且不能超"用原子 UPDATE 最省事；扣减前还要跨表校验、或要读后做复杂分支，才上 `FOR UPDATE` 悲观锁；version 乐观锁适合"偶尔冲突、冲突即重试"的多字段更新。
+
+乐观锁的逐字实现（`version` 字段 + CAS + 冲突重试；products 表自带 version 字段，悲观锁的代码见下方库存扣减一节）：
+
+> 摘自 `code/MySQL 进阶/src/lock.js`（运行：`npm run lock`）
+
+```javascript
+// 思路：更新时带上“我读到的版本号”，若期间被别人改过，version 对不上，affectedRows=0，则重试
+async function optimisticBuy(pid) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        const rows = await query('SELECT stock, version FROM products WHERE id = ?', [pid])
+        const { stock, version } = rows[0]
+        if (stock <= 0) return { ok: false, reason: '库存不足' }
+        // 关键：WHERE 同时卡 stock>0 和 version 不变，保证“读到即写到”的原子性
+        const [r] = await pool.query(
+            'UPDATE products SET stock = stock - 1, version = version + 1 WHERE id = ? AND version = ?',
+            [pid, version]
+        )
+        if (r.affectedRows === 1) return { ok: true, attempt }
+        console.log('乐观锁冲突，第 ' + attempt + ' 次重试')
+    }
+    return { ok: false, reason: '重试 3 次仍失败' }
+}
+```
+
+── 以下为生产演示区：三个场景全部建立在概念区之上，可实跑 ──
+
+### 生产场景：库存扣减（行锁）
 
 #### 事务流程（FOR UPDATE 悲观锁）
 
@@ -571,11 +855,8 @@ await conn.commit() // 提交即释放锁
 | `INT` 主键自增 | `VARCHAR(50)` 非空 | `DECIMAL(10,2)` 非空 默认0 |
 
 #### 示例数据
-```sql
-INSERT INTO users (id, username, balance) VALUES
-  (1, '张三', 1000.0),
-  (2, '李四', 500.0);
-```
+
+数据已在环境准备插入：users 的张三（id=1，余额 1000）与李四（id=2，余额 500），余额刚好够这两笔转账演示。
 
 **AB-BA 死锁**：
 
@@ -630,40 +911,7 @@ UPDATE users SET balance = ... WHERE id = 2  -- 持有 id=2 锁，等待 id=1
 3. 避免在事务中有用户交互（等待输入）
 4. 使用 `SELECT ... FOR UPDATE NOWAIT` 避免等待（MySQL 8.0+）
 
-## 快照读与当前读
-
-InnoDB 的 MVCC 带来一个容易踩坑的区别：同样是 `SELECT`，读到的数据版本可能完全不同。理解它，是写对并发控制逻辑的前提。
-
-```sql
--- 会话 A
-BEGIN;
-UPDATE accounts SET balance = balance - 100 WHERE id = 1;  -- 改了但没提交
-
--- 会话 B（RR 隔离级别）
-SELECT balance FROM accounts WHERE id = 1;  -- 读到旧值 1000（快照读，不受 A 影响）
-```
-
-两类读的区别：
-
-| 类型 | 语句 | 读取的版本 | 是否加锁 |
-|------|------|-----------|----------|
-| 快照读（Snapshot Read） | 普通 `SELECT` | 事务开始时的快照（MVCC 多版本） | 不加锁，读不阻塞写 |
-| 当前读（Current Read） | `SELECT ... FOR UPDATE` / `UPDATE` / `DELETE` / `SELECT ... LOCK IN SHARE MODE` | 最新已提交版本 | 加锁，保证读到最新 |
-
-```sql
--- 当前读：读到 A 已修改、但被行锁阻塞，等 A 提交后才能拿到最新值
-SELECT balance FROM accounts WHERE id = 1 FOR UPDATE;  -- 当前读 + 排他锁
-```
-
-常见误区：
-
-1. 以为"我刚 UPDATE 了，别人 SELECT 一定能看到"——普通 SELECT 是快照读，RR 下别的事务看不到你的未提交改动。
-2. 以为"FOR UPDATE 只是加锁"——它同时把读升级成当前读，读到的是最新已提交数据，这是实现"防超卖"的基石。
-3. 在 RR 下，同一事务内两次普通 SELECT 结果一致（可重复读），但 `UPDATE` 用的是当前读，可能基于别人改过的版本计算，要小心。
-
-> 心智模型：SELECT 默认"看旧版本"，FOR UPDATE / UPDATE / DELETE 才"看最新版本并加锁"。写并发控制逻辑时，务必用当前读，别依赖快照读。
-
-## 后端实战：库存/额度扣减防超卖
+### 生产场景：防超卖（200 并发对照实验）
 
 业务系统常给用户发"调用额度"（如每月 1000 次接口调用），或电商秒杀扣库存。核心问题只有一个：高并发下不能扣成负数。配套脚本用商品库存做实验（机制对额度扣减完全通用）。
 
@@ -714,77 +962,69 @@ if (r.affectedRows === 1) rightSuccess++
 
 为什么对：UPDATE 是当前读 + 行锁，多个并发请求串行化执行，`stock >= 1` 在数据库内部原子判断，不会出现两个请求都通过。
 
-乐观锁 vs 悲观锁的取舍：
-
-| 方案 | 做法 | 优点 | 缺点 | 适用 |
-|------|------|------|------|------|
-| 原子 UPDATE（推荐） | `SET balance = balance - 1 WHERE ... AND balance >= 1` | 简单、无锁等待、天然防超卖 | 只能表达"够不够" | 额度/库存扣减 |
-| 乐观锁 version | `UPDATE ... SET balance=..., version=version+1 WHERE version=?` | 无锁、适合多字段冲突 | 冲突要重试，高冲突下自旋多 | 偶发并发更新 |
-| 悲观锁 FOR UPDATE | 先 `SELECT ... FOR UPDATE` 锁住行再 UPDATE | 逻辑直观、强一致 | 锁持有期间阻塞别人，易拖慢 | 扣减前需跨表校验 |
-
-> 决策模型：纯"扣减且不能超"用原子 UPDATE 最省事；扣减前还要跨表校验、或要读后做复杂分支，才上 `FOR UPDATE` 悲观锁；version 乐观锁适合"偶尔冲突、冲突即重试"的多字段更新。
-
-乐观锁的逐字实现（`version` 字段 + CAS + 冲突重试，FOR UPDATE 悲观锁的代码见上方库存扣减一节）：
-
-> 摘自 `code/MySQL 进阶/src/lock.js`（运行：`npm run lock`）
-
-```javascript
-// 关键：WHERE 同时卡 stock>0 和 version 不变，保证“读到即写到”的原子性
-const [r] = await pool.query(
-    'UPDATE products SET stock = stock - 1, version = version + 1 WHERE id = ? AND version = ?',
-    [pid, version]
-)
-if (r.affectedRows === 1) return { ok: true, attempt }
-```
+三种方案（原子 UPDATE / 乐观锁 / 悲观锁）的取舍与选型见上方「乐观锁与悲观锁」一节。
 
 ## 索引失效实战
+
+本节 SQL 全部可以直接在演示库上跑：`phone` / `age` 列已随环境准备建好，演示索引在本节内现建。表只有 5~12 行，`rows` 数字不重要，**重点看 `type` / `key` 两列的变化**；「全表扫描很慢」的代价要等万行以上的表才体现，判据始终是 EXPLAIN。
 
 ### 生产场景 1：隐式类型转换
 
 ```sql
--- 假设 phone 字段是 VARCHAR 类型，有索引
+-- 环境准备里 phone 是 VARCHAR，先给它建个索引
 CREATE INDEX idx_phone ON users(phone);
 
--- 索引失效：传入数字类型，MySQL 会隐式转换
-SELECT * FROM users WHERE phone = 13800138000;  -- 索引失效！全表扫描
+-- 索引失效：传入数字类型，MySQL 把「列」隐式转成数字再比，等价于对索引列套函数
+EXPLAIN SELECT * FROM users WHERE phone = 13800138000;    -- type = ALL，idx_phone 用不上
 
 -- 正确写法：保持类型一致
-SELECT * FROM users WHERE phone = '13800138000';  -- 走索引
-
--- 反过来也一样：字符串条件查数字列也会失效
-SELECT * FROM orders WHERE amount = '99.9';  -- amount 是 DECIMAL → 索引失效
+EXPLAIN SELECT * FROM users WHERE phone = '13800138000';  -- type = ref，命中 idx_phone
 ```
+
+> 方向性提醒：失效只发生在**列被转换**时（字符串列 = 数字常量）。反过来「数字列 = 字符串常量」（如 `amount = '99.9'`）是常量被转换，列没被改造，**不会**让索引失效——很多面试题在这里挖坑。
 
 ### 生产场景 2：函数包裹索引列
 
 ```sql
--- 索引失效：对索引列使用函数
-SELECT * FROM users WHERE DATE(created_at) = '2024-01-01';  -- 不走索引
+-- 演示用：给 users.created_at、username 各建一个索引
+CREATE INDEX idx_created ON users(created_at);
+CREATE INDEX idx_username ON users(username);
 
+-- 索引失效：对索引列使用函数（5 个用户都是 2024-01-01 注册，两种写法结果一样，差别在访问路径）
+EXPLAIN SELECT * FROM users WHERE DATE(created_at) = '2024-01-01';  -- type = ALL
 -- 正确写法：范围查询
-SELECT * FROM users WHERE created_at >= '2024-01-01'
-    AND created_at < '2024-01-02';  -- 走索引
+EXPLAIN SELECT * FROM users WHERE created_at >= '2024-01-01'
+    AND created_at < '2024-01-02';                                  -- type = range
 
 -- 另一个常见例子：字符串函数
-SELECT * FROM users WHERE LEFT(username, 1) = '张';  -- 不走索引
-
--- 正确写法：LIKE 后缀模糊（走索引）
-SELECT * FROM users WHERE username LIKE '张%';  -- 走索引（前缀匹配）
+EXPLAIN SELECT * FROM users WHERE LEFT(username, 1) = '张';  -- type = ALL
+-- 正确写法：LIKE 前缀匹配（利用索引有序性）
+EXPLAIN SELECT * FROM users WHERE username LIKE '张%';
+-- 演示库只有 5 行，优化器认为全表扫更快 → type = ALL；FORCE INDEX 才看得到它本来的样子：
+EXPLAIN SELECT * FROM users FORCE INDEX (idx_username) WHERE username LIKE '张%';
+-- type = range，key = idx_username（万行以上的表不需要 FORCE，优化器自己就会选）
 ```
 
 ### 生产场景 3：LIKE 前缀模糊
 
 ```sql
--- 索引失效：前缀模糊查询
-SELECT * FROM users WHERE username LIKE '%张三%';  -- 不走索引，全表扫描
-SELECT * FROM users WHERE username LIKE '%张三';    -- 不走索引，全表扫描
+-- 索引失效：前缀模糊查询（B-Tree 按最左字符有序，'%' 打头就失去定位能力）
+EXPLAIN SELECT * FROM users WHERE username LIKE '%张三%';   -- type = ALL
+EXPLAIN SELECT * FROM users WHERE username LIKE '%张三';     -- type = ALL
+-- 连 FORCE INDEX 都救不回来：左模糊在 B-Tree 里没有定位起点，这是原理层的失效
 
 -- 走索引：后缀模糊（前缀匹配）
-SELECT * FROM users WHERE username LIKE '张三%';    -- 走索引
+EXPLAIN SELECT * FROM users WHERE username LIKE '张三%';
+-- 5 行小表上优化器仍选全表扫；大表上这条是 type = range，可用 FORCE INDEX 验证：
+EXPLAIN SELECT * FROM users FORCE INDEX (idx_username) WHERE username LIKE '张三%';
+-- type = range，key = idx_username
+```
 
--- 前缀模糊的替代方案
--- 方案 1：搜索引擎（ES）—— 全文搜索场景
--- 方案 2：MySQL 全文索引（FULLTEXT）
+前缀模糊的替代方案（演示库数据太小，全文索引效果看不出来，作为方案记录）：
+- 方案 1：搜索引擎（ES）—— 全文搜索场景
+- 方案 2：MySQL 全文索引（FULLTEXT）
+
+```sql
 CREATE FULLTEXT INDEX ft_name ON users(username);
 SELECT * FROM users WHERE MATCH(username) AGAINST('张三' IN BOOLEAN MODE);
 ```
@@ -793,29 +1033,33 @@ SELECT * FROM users WHERE MATCH(username) AGAINST('张三' IN BOOLEAN MODE);
 
 ```sql
 -- 索引失效：OR 条件中只要有一列没有索引，就不走索引
-SELECT * FROM users WHERE username = '张三' OR age = 25;  -- age 无索引 → 全表扫描
+EXPLAIN SELECT * FROM users WHERE username = '张三' OR age = 25;  -- age 无索引 → type = ALL
 
--- 正确写法 1：UNION 替代 OR
+-- 正确写法 1：UNION 替代 OR（两段各自走索引）
 SELECT * FROM users WHERE username = '张三'
 UNION
 SELECT * FROM users WHERE age = 25;
 
 -- 正确写法 2：给 age 也加索引
 CREATE INDEX idx_age ON users(age);
--- 现在 OR 查询可以走索引（index_merge 优化）
+EXPLAIN SELECT * FROM users WHERE username = '张三' OR age = 25;
+-- 大表上会走 index_merge（两个索引各查各的再合并）；
+-- 演示库只有 5 行，优化器多半仍选全表扫——扫 5 行比两次索引查找更便宜，这正是优化器的理性
 ```
 
 ### 生产场景 5：不等条件导致索引失效
 
 ```sql
--- 不等于条件不走索引（优化器认为扫描全表更快）
-SELECT * FROM users WHERE status != 'deleted';  -- 不走索引
+-- status 是 TINYINT（1 正常 / 2 冻结 / 3 注销），没有索引
+-- 无索引列上的不等条件只能全表扫
+EXPLAIN SELECT * FROM users WHERE status != 3;  -- type = ALL
 
--- NOT IN 同理
-SELECT * FROM users WHERE id NOT IN (1, 2, 3);  -- 不走索引
+-- 索引列上的 NOT IN 不一定失效：主键被拆成两段范围扫描
+EXPLAIN SELECT * FROM users WHERE id NOT IN (1, 2, 3);  -- type = range，key = PRIMARY
 
--- 优化：如果大部分是 deleted，小部分不是，用等于代替
-SELECT * FROM users WHERE status = 'active';  -- 反过来查，走索引
+-- 真正的优化思路：不等条件命中面太大时，反过来查等值的小集合
+SELECT * FROM users WHERE status = 1;  -- 5 人里 4 人是正常态，此处仍是全表扫；
+                                       -- 若 status 有索引且「正常」占比很小，这条才会走索引
 ```
 
 ## 索引实战：10 个典型场景
@@ -846,9 +1090,11 @@ SELECT * FROM users WHERE status = 'active';  -- 反过来查，走索引
 CREATE INDEX idx_user_status_created ON orders (user_id, status, created_at);
 
 SELECT * FROM orders
-WHERE user_id = 1 AND status = 'paid'
+WHERE user_id = 1 AND status = 1
 ORDER BY created_at DESC
-LIMIT 20;   -- 命中 (user_id, status) 等值，created_at 复用排序，几乎零 filesort
+LIMIT 20;   -- 两个索引都能用：演示库上优化器选了 idx_user_created 倒序扫描
+            -- （user_id 等值下倒序扫天然按 created_at DESC，同样零 filesort）；
+            -- 数据量大、status 过滤效果明显时，(user_id, status, created_at) 才是更优解
 ```
 
 ## 索引常见误区
@@ -886,8 +1132,8 @@ SELECT COUNT(email) FROM users;  -- 如果 email 允许 NULL，结果可能不�
 SELECT COUNT(*) FROM orders;  -- 可能需要几秒钟
 
 -- 优化方案 1：使用二级索引（InnoDB 二级索引比聚簇索引小，扫描更快）
--- 选择一个最小的非空索引列
-SELECT COUNT(*) FROM orders USE INDEX (idx_created_at);
+-- 选择一个最小的非空索引列，强制绕开聚簇索引
+SELECT COUNT(*) FROM orders USE INDEX (idx_user_created);
 
 -- 优化方案 2：使用近似值（业务可以接受误差）
 SHOW TABLE STATUS LIKE 'orders';  -- 返回 rows 列，InnoDB 的估算值
@@ -918,19 +1164,23 @@ SELECT id, username FROM users WHERE username = '张三';
 当查询的列都在索引中时，不需要回表查询：
 
 ```sql
--- 如果 idx_name 索引包含 username 和 id
+-- 索引失效实战一节建的 idx_username：二级索引叶子节点天然存着主键 id
+-- 所以 (username, id) 两列都在索引里
 SELECT id, username FROM users WHERE username = '张三';
--- Extra 中会出现 "Using index"（覆盖索引）
+-- 5 行小表上优化器仍选全表扫；FORCE INDEX 才看得到覆盖索引生效：
+EXPLAIN SELECT id, username FROM users FORCE INDEX (idx_username) WHERE username = '张三';
+-- Extra 中会出现 "Using index"（覆盖索引，不回表）
 ```
 
 ### 分页优化
 
 ```sql
 -- 传统分页：越往后越慢（OFFSET 越大，扫描越多）
-SELECT * FROM users ORDER BY id LIMIT 10 OFFSET 100000;
+-- 演示库只有 5 行，用 LIMIT 2 OFFSET 3（跳过前 3 行取 2 行）示意
+SELECT * FROM users ORDER BY id LIMIT 2 OFFSET 3;
 
--- 游标分页：利用索引，不管第几页都很快
-SELECT * FROM users WHERE id > 100000 ORDER BY id LIMIT 10;
+-- 游标分页：利用索引，不管翻到第几页都很快
+SELECT * FROM users WHERE id > 3 ORDER BY id LIMIT 2;
 ```
 
 ### 生产场景：慢查询排查实战
@@ -941,27 +1191,21 @@ SELECT * FROM users WHERE id > 100000 ORDER BY id LIMIT 10;
 
 | 索引名 | 列 | 说明 |
 |:---|:---|:---|
-| `idx_orders_created_at` | `created_at` | 加速范围查询 |
+| `idx_created_at` | `created_at` | 加速范围查询（本节现建，环境准备的 DDL 里没有它） |
 
 #### 示例数据
+
+orders 用环境准备插入的 12 笔订单即可，本节只需补建时间索引：
+
 ```sql
--- 插入一批数据模拟慢查询场景
-INSERT INTO orders (user_id, amount, status, created_at)
-SELECT
-    FLOOR(RAND() * 1000) + 1,
-    ROUND(RAND() * 1000, 2),
-    1,
-    DATE_ADD('2024-01-01', INTERVAL FLOOR(RAND() * 365) DAY)
-FROM information_schema.tables AS t1
-CROSS JOIN information_schema.tables AS t2
-LIMIT 50000;  -- 插入 5 万行模拟数据
+-- 追加时间索引（本节的主角：有它才对比得出「函数包裹索引列」的差距）
+CREATE INDEX idx_created_at ON orders (created_at);
 ```
 
 **完整排查流程**：发现慢查询 → 定位语句 → EXPLAIN 分析 → 优化 → 验证
 
 ```sql
--- 1. 开启慢查询日志
--- my.cnf 配置
+-- 1. 开启慢查询日志（生产 my.cnf 配置，示意——Docker 演示库不必开）
 slow_query_log = ON
 slow_query_log_file = /var/log/mysql/slow.log
 long_query_time = 1          -- 超过 1 秒的查询记录到慢查询日志
@@ -971,24 +1215,25 @@ log_queries_not_using_indexes = ON  -- 没走索引的查询也记录
 -- 用 MySQL 直接查看最近 5 条慢查询
 SELECT * FROM mysql.slow_log ORDER BY start_time DESC LIMIT 5\G
 
--- 3. 发现一条慢查询
--- # Query_time: 3.2s  Lock_time: 0.1s  Rows_examined: 500000
--- SELECT * FROM orders WHERE DATE(created_at) = '2024-01-01';
+-- 3. 发现一条慢查询（生产日志口径：千万行表才跑得出秒级耗时；
+--    演示库只有 12 行，重点看下面 EXPLAIN 的 type 与扫描行数差）
+-- # Query_time: 3.2s  Lock_time: 0.1s  Rows_examined: 5000000
+-- SELECT * FROM orders WHERE DATE(created_at) = '2024-01-15';
 
 -- 4. EXPLAIN 分析
-EXPLAIN SELECT * FROM orders WHERE DATE(created_at) = '2024-01-01'\G
+EXPLAIN SELECT * FROM orders WHERE DATE(created_at) = '2024-01-15'\G
 -- type: ALL（全表扫描！）
--- rows: 500000（扫描 50 万行）
+-- rows: 12（整表 12 行一行不落——对索引列套函数，idx_created_at 失效）
 
 -- 5. 优化：改为范围查询，走索引
-EXPLAIN SELECT * FROM orders WHERE created_at >= '2024-01-01'
-    AND created_at < '2024-01-02'\G
+EXPLAIN SELECT * FROM orders WHERE created_at >= '2024-01-15'
+    AND created_at < '2024-01-16'\G
 -- type: range（索引范围扫描）
--- rows: 1200（扫描 1200 行）
+-- rows: 2（2024-01-15 当天有订单 1、8 两笔）
 -- Extra: Using index condition（走了索引下推 ICP）
 
 -- 6. 验证优化效果
--- 再次执行，查询时间从 3.2s 降到 0.02s
+-- 扫描行数 12 → 2；生产千万行表上这个差值就是 3.2s → 0.02s 的来源
 ```
 
 **慢查询排查清单**（生产环境 SOP）：
@@ -1002,75 +1247,18 @@ EXPLAIN SELECT * FROM orders WHERE created_at >= '2024-01-01'
 □ 优化后验证：rows 是否明显减少，Extra 是否更优
 ```
 
-## 运维常识：知道有这回事
 
-以下内容属于 DBA/运维的深水区，全栈工程师做到「概念清楚、真遇到再查」即可，不必深钻。
-
-### 主从复制与读写分离
-
-**一句话原理**：主库把变更写入 Binlog（二进制日志），从库拉取后重放（Relay Log → SQL 线程），从而保持一致；应用侧把写请求走主库、读请求走从库，就是读写分离。
-
-```
-写入 ──→ 主库(Binlog) ──dump 线程──→ 从库(Relay Log ──SQL 线程重放──→ 只读服务)
-```
-
-要点：
-- Binlog 格式生产推荐 `ROW`（最精确，主从完全一致），代价是日志量大
-- **什么时候轮到你**：单库读压力撑不住了（QPS 明显受限于读）才上读写分离；而且应用层要面对「主从延迟」——写入主库后立刻读从库可能读到旧数据，延迟敏感的读必须强制走主库
-- 排查延迟：从库 `SHOW SLAVE STATUS\G` 看 `Seconds_Behind_Master`；常见原因是主库大事务（如一次 DELETE 百万行）拖慢重放
-
-### 备份与恢复
-
-| 方案 | 说明 | 适用 |
-| --- | --- | --- |
-| `mysqldump` | 逻辑备份，导出 SQL | 小库（< 50GB）、迁移，一条命令搞定 |
-| XtraBackup | 物理备份，文件级复制 | 大库生产环境 |
-| Binlog | 增量，按需回放 | 时间点恢复（PITR） |
-
-- 最小可用动作：`mysqldump -u root -p --single-transaction dbname > backup.sql`，恢复时 `mysql dbname < backup.sql`
-- **时间点恢复（PITR）**：先恢复最近全量备份，再用 `mysqlbinlog --stop-datetime="误操作前一刻"` 回放 Binlog——这是「误删表还能救回来」的关键，前提是 Binlog 在备份机上留着
-- 检查清单（精简版）：全量每周至少 1 次 / Binlog 保留 7 天以上 / **备份必须异地存放** / **每周做一次恢复测试**——没验证过的备份等于没有备份
-
-## 在 Node 里怎么用（速览）
-
-> 示意片段（无配套脚本）
-
-```js
-// 示意片段：本篇的生产场景在 Node 侧的落地写法
-import mysql from 'mysql2/promise'
-
-// 库存扣减防超卖：条件更新，看 affectedRows 判断成败
-const [r] = await pool.query('UPDATE products SET stock = stock - 1 WHERE id = ? AND stock >= 1', [2])
-if (r.affectedRows === 0) throw new Error('售罄')
-
-// 悲观锁：同一连接上 FOR UPDATE → 业务判断 → UPDATE → COMMIT
-const conn = await pool.getConnection()
-try {
-  await conn.beginTransaction()
-  const [[row]] = await conn.query('SELECT stock FROM products WHERE id = ? FOR UPDATE', [2])
-  if (row.stock < 1) throw new Error('售罄')
-  await conn.query('UPDATE products SET stock = stock - 1 WHERE id = ?', [2])
-  await conn.commit()
-} catch (e) { await conn.rollback(); throw e } finally { conn.release() }
-```
-
-ORM 版（TypeORM 的实体锁与事务写法）见《MySQL 操作篇》的事务一节。
 
 ## 配套代码
 
-本篇的可运行示例在仓库 `node/mysql/code/MySQL 进阶`（演示库与造数 SQL 统一在 `code/sql/`，见篇首环境准备；mysql2 原生 CRUD / JOIN 脚本与 TypeORM 全解见《MySQL 操作篇》）。
+本篇的可运行示例在仓库 `node/mysql/code/MySQL 进阶`（建库建表与演示数据的 SQL 全部内联在篇首环境准备，复制执行即可；mysql2 原生 CRUD / JOIN 脚本与 TypeORM 全解见《MySQL 操作篇》）。
 
 | 脚本 | npm script | 对应小节 |
 | --- | --- | --- |
-| `code/sql/schema.sql` | `mysql -u root -p < sql/schema.sql` | 环境准备（建库建表与索引设计） |
-| `code/sql/seed.sql` | `mysql -u root -p mysql_demo < sql/seed.sql` | 环境准备（10 万行测试数据） |
-| `code/MySQL 进阶/sql/explain-cases.sql` | 在 MySQL 客户端逐条执行 | 索引原理：联合索引最左前缀 / EXPLAIN 分析慢查询 |
-| `code/MySQL 进阶/src/index.js` | `npm run index` | 索引原理（无索引 vs 有索引 10 万行实测） |
-| `code/MySQL 进阶/src/explain.js` | `npm run explain` | 索引原理：EXPLAIN 六列读法（9 条用例自动打印） |
+| `code/MySQL 进阶/sql/explain-cases.sql` | 在 MySQL 客户端逐条执行 | 索引原理：EXPLAIN 十条用例 |
+| `code/MySQL 进阶/src/explain.js` | `npm run explain` | 索引原理：EXPLAIN 六列读法（10 条用例自动打印） |
 | `code/MySQL 进阶/src/transaction.js` | `npm run tx` | 事务与锁：ACID 原子性 |
-| `code/MySQL 进阶/src/lock.js` | `npm run lock` | 事务与锁：库存扣减（FOR UPDATE）/ 乐观锁 vs 悲观锁 |
-| `code/MySQL 进阶/src/oversell.js` | `npm run oversell` | 后端实战：库存/额度扣减防超卖（200 并发对照实验） |
+| `code/MySQL 进阶/src/lock.js` | `npm run lock` | 事务与锁：乐观锁与悲观锁 / 库存扣减（FOR UPDATE） |
+| `code/MySQL 进阶/src/oversell.js` | `npm run oversell` | 事务与锁：防超卖（200 并发对照实验） |
 
-运行方式见 `MySQL 进阶/README.md`。
 
----
