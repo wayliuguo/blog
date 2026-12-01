@@ -48,8 +48,7 @@ export default [
                 collapsed: false,
                 items: [
                     { text: 'Redis 基础', link: '/node/Redis/Redis 基础' },
-                    { text: 'Redis 进阶', link: '/node/Redis/Redis 进阶' },
-                    { text: 'Redis 操作篇', link: '/node/Redis/Redis 操作篇' }
+                    { text: 'Redis 操作', link: '/node/Redis/Redis 操作' }
                 ]
             }
         ]

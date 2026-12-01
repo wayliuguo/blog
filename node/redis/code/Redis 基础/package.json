@@ -1,0 +1,18 @@
+{
+  "name": "redis-basics",
+  "version": "1.0.0",
+  "description": "《Redis 基础》配套可运行示例（ioredis）",
+  "main": "src/client.js",
+  "scripts": {
+    "init": "node src/init.js",
+    "types": "node src/01-data-types.js",
+    "expire": "node src/02-expire.js",
+    "cache": "node src/03-cache.js",
+    "lock": "node src/04-lock.js",
+    "limit": "node src/05-rate-limit.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "ioredis": "^5.4.1"
+  }
+}

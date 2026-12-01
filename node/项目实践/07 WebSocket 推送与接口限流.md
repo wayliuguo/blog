@@ -175,7 +175,7 @@ create(@AuthUser() user: AuthUserPayload, @Body() dto: CreateAppointmentDto) {
 ✓ 24 预约提交第 4 次被限流(429)
 ```
 
-底层原理与手写版本（固定窗口 / 滑动窗口 / 令牌桶）见《Redis 操作篇》限流一节——throttler 本质就是那一套的框架封装。要注意默认 tracker 是 IP：公司出口 NAT 后整栋楼一个 IP，真实系统应该 `tracker: (req) => req.user?.id ?? req.ip` 按用户维度限。
+底层原理与手写版本（固定窗口 / 滑动窗口）见《Redis 基础》限流一节——throttler 本质就是那一套的框架封装。要注意默认 tracker 是 IP：公司出口 NAT 后整栋楼一个 IP，真实系统应该 `tracker: (req) => req.user?.id ?? req.ip` 按用户维度限。
 
 ## 客户端视角：e2e 怎么验证推送
 
