@@ -1,5 +1,5 @@
-// lib.js：所有脚本共用的连接工具
-// 敏感信息走 .env；这里只做「连上 → 把 db 交给回调 → 无论如何都关掉连接」这一件事
+// lib.js：所有脚本共用的连接与演示工具
+// 敏感信息走 .env；withDb 只做「连上 → 把 db 交给回调 → 无论如何都关掉连接」这一件事
 require('dotenv').config()
 const { MongoClient } = require('mongodb')
 
@@ -27,4 +27,47 @@ function fail(err) {
     process.exit(1)
 }
 
-module.exports = { URI, DB_NAME, withDb, fail }
+// 临时插 600 笔带 demo: true 标记的订单，让 explain 的数字有区分度（5 行小表上优化器不走索引）
+// 多个索引/优化演示脚本共用；跑完调 clearDemoOrders 清掉，不影响 init 的 12 笔基础订单
+async function seedDemoOrders(db) {
+    const uids = (
+        await db
+            .collection('users')
+            .find({}, { projection: { _id: 1 } })
+            .toArray()
+    ).map(u => u._id)
+    await db.collection('orders').insertMany(
+        Array.from({ length: 600 }, (_, i) => ({
+            user_id: uids[i % uids.length],
+            amount: (i + 1) * 10,
+            status: i % 3 === 0 ? 1 : 2,
+            created_at: new Date(2024, i % 12, (i % 27) + 1),
+            demo: true
+        }))
+    )
+    return uids
+}
+
+// 删掉 seedDemoOrders 插的演示订单，orders 回到 init 的 12 笔
+async function clearDemoOrders(db) {
+    await db.collection('orders').deleteMany({ demo: true })
+}
+
+// explain 摘要：打印执行计划里最该看的三个数字——走没走索引（stage）、扫了多少文档、返回多少
+async function probe(label, cursor) {
+    const plan = await cursor.explain('executionStats')
+    const win = plan.queryPlanner.winningPlan
+    const inner = win.inputStage ? win.inputStage.stage : ''
+    const s = plan.executionStats
+    console.log(
+        '  ' + label.padEnd(30),
+        'stage =',
+        (win.stage + (inner ? ' / ' + inner : '')).padEnd(14),
+        'docsExamined =',
+        String(s.totalDocsExamined).padEnd(5),
+        'nReturned =',
+        s.nReturned
+    )
+}
+
+module.exports = { URI, DB_NAME, withDb, fail, seedDemoOrders, clearDemoOrders, probe }

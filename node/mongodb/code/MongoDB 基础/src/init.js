@@ -140,7 +140,7 @@ const ORDERS = [
         console.log('  对照：MySQL 里是一行(id=1, balance=1000.00...)，MongoDB 里是一个文档，字段一一对应')
 
         console.log('')
-        console.log('初始化完成。之后可以跑：npm run crud / index / explain / aggregate / tx')
-        console.log('（tx 需要 MongoDB 以副本集模式运行，见正文「环境准备」）')
+        console.log('初始化完成。之后可以跑：npm run query / index / explain / aggregate-rank / transaction')
+        console.log('（transaction 需要 MongoDB 以副本集模式运行，见正文「环境准备」）')
     })
 })().catch(fail)

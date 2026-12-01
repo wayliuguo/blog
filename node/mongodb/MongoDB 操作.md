@@ -195,35 +195,28 @@ async function deleteUser(id) {
 }
 ```
 
-curl 实测（`_id` 以实际返回为准）：
+curl 实测（`_id` 以实际返回为准，直接复制执行）：
 
-```txt
-$ curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/users \
-    -H "Content-Type: application/json" -d '{"email":"zhangsan@example.com","username":"假冒张三"}'
-{"message":"唯一键冲突：email 已存在"}
-409                                        ← E11000 被翻译成 409，不是 500
+```bash
+curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/users -H "Content-Type: application/json" -d '{"email":"zhangsan@example.com","username":"假冒张三"}'
+# → {"message":"唯一键冲突：email 已存在"} + 409（E11000 被翻译成 409，不是 500）
 
-$ curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/users \
-    -H "Content-Type: application/json" -d '{"email":"x@test.com"}'
-{"message":"参数校验失败","details":["Path `username` is required."]}
-422                                        ← required 在客户端就拦住
+curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/users -H "Content-Type: application/json" -d '{"email":"x@test.com"}'
+# → {"message":"参数校验失败","details":["Path `username` is required."]} + 422（required 在客户端就拦住）
 
-$ curl -s -w "\n%{http_code}" http://127.0.0.1:3001/users/abc
-{"message":"_id 必须是 24 位十六进制字符串"}
-400                                        ← 非法 _id 前置校验，接住基础篇的伏笔
+curl -s -w "\n%{http_code}" http://127.0.0.1:3001/users/abc
+# → {"message":"_id 必须是 24 位十六进制字符串"} + 400（非法 _id 前置校验，接住基础篇的伏笔）
 
-$ curl -s -X PUT http://127.0.0.1:3001/users/<id> -H "Content-Type: application/json" \
-    -d '{"username":"演示用户改","balance":99999,"status":3}'
-{"_id":"…","username":"演示用户改","balance":0,"status":3,…}
-                                            ← balance=99999 被白名单拦下，余额没被改
+curl -s -X PUT http://127.0.0.1:3001/users/<id> -H "Content-Type: application/json" -d '{"username":"演示用户改","balance":99999,"status":3}'
+# → {"_id":"…","username":"演示用户改","balance":0,"status":3,…}（balance=99999 被白名单拦下，余额没被改）
 ```
 
 列表接口用 `_id` 游标分页（基础篇讲过原理，这里是工程落地）：
 
-```txt
-$ curl -s "http://127.0.0.1:3001/users?limit=2&after=<上一页末条 _id>"
-[{"_id":"…c22ce747","email":"lisi@example.com","username":"李四",…},
- {"_id":"…c22ce748","email":"wangwu@example.com","username":"王五",…}]
+```bash
+curl -s "http://127.0.0.1:3001/users?limit=2&after=<上一页末条 _id>"
+# → [{"_id":"…c22ce747","email":"lisi@example.com","username":"李四",…},
+#    {"_id":"…c22ce748","email":"wangwu@example.com","username":"王五",…}]
 ```
 
 ## 关联查询：populate 的本质是再查一次
@@ -241,12 +234,12 @@ async function listOrders({ user_id, limit = 10 }) {
 }
 ```
 
-```txt
-$ curl -s "http://127.0.0.1:3001/orders?user_id=<张三的 _id>&limit=2"
-[{"_id":"…71d","amount":299.5,"status":1,"created_at":"2024-03-10T01:15:00.000Z",
-  "user_id":{"_id":"…711","email":"zhangsan@example.com","username":"张三"}},
- {"_id":"…71c","amount":199,"status":1,"created_at":"2024-02-20T06:30:00.000Z",
-  "user_id":{…}}]
+```bash
+curl -s "http://127.0.0.1:3001/orders?user_id=<张三的 _id>&limit=2"
+# → [{"_id":"…71d","amount":299.5,"status":1,"created_at":"2024-03-10T01:15:00.000Z",
+#     "user_id":{"_id":"…711","email":"zhangsan@example.com","username":"张三"}},
+#    {"_id":"…71c","amount":199,"status":1,"created_at":"2024-02-20T06:30:00.000Z",
+#     "user_id":{…}}]
 ```
 
 三个要点：
@@ -293,16 +286,12 @@ async function createOrder({ user_id, product_id, quantity = 1 }) {
 
 **防超卖的关键是「库存够不够」写进更新条件**：`stock >= quantity` 命中 0 条就是库存不足，配合事务回滚，并发下也不会扣成负数。curl 实测（耳机库存 100）：
 
-```txt
-$ curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/orders \
-    -H "Content-Type: application/json" -d '{"user_id":"<张三>","product_id":"<耳机>","quantity":2}'
-{"user_id":"…","product_id":"…","amount":398,"status":1,"_id":"…","created_at":"…"}
-201                                        ← 下单成功：库存 100→98，订单 12→13
+```bash
+curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/orders -H "Content-Type: application/json" -d '{"user_id":"<张三>","product_id":"<耳机>","quantity":2}'
+# → {"user_id":"…","product_id":"…","amount":398,"status":1,"_id":"…","created_at":"…"} + 201（下单成功：库存 100→98，订单 12→13）
 
-$ curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/orders \
-    -H "Content-Type: application/json" -d '{"user_id":"<张三>","product_id":"<耳机>","quantity":999}'
-{"message":"库存不足（或商品不存在）"}
-409                                        ← 条件更新命中 0 条 → 事务回滚，库存纹丝不动
+curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:3001/orders -H "Content-Type: application/json" -d '{"user_id":"<张三>","product_id":"<耳机>","quantity":999}'
+# → {"message":"库存不足（或商品不存在）"} + 409（条件更新命中 0 条 → 事务回滚，库存纹丝不动）
 ```
 
 事务的前提和坑见《MongoDB 基础》事务一节：服务必须副本集模式、每步带 `{ session }`、能用单文档原子操作解决的别上事务。
@@ -326,11 +315,11 @@ async function monthlyReport() {
 }
 ```
 
-```txt
-$ curl -s http://127.0.0.1:3001/orders/report/monthly
-[{"_id":{"year":2024,"month":1},"total":1078.8,"count":4},
- {"_id":{"year":2024,"month":2},"total":1558,"count":4},
- {"_id":{"year":2024,"month":3},"total":2648.5,"count":4}]
+```bash
+curl -s http://127.0.0.1:3001/orders/report/monthly
+# → [{"_id":{"year":2024,"month":1},"total":1078.8,"count":4},
+#    {"_id":{"year":2024,"month":2},"total":1558,"count":4},
+#    {"_id":{"year":2024,"month":3},"total":2648.5,"count":4}]
 ```
 
 管道语法与《MongoDB 基础》完全一致，Node 侧就是 `aggregate()` 的 stages 数组；工程纪律不变：`$match` 尽量靠前、关联字段要么 `$unwind` 摊平要么点号路径取。
