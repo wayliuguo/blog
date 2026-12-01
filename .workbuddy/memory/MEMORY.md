@@ -1,7 +1,7 @@
 # blog 项目长期备忘
 
 ## MongoDB 板块重构 + 文档规范对齐（2026-12-01）
-- 仓库根新增《文档组织规范》（readme.md）：配套代码目录与文档同名、单篇不设「## 配套代码」章、开头不写引言交代配套代码出处、章节目录不带序号、代码块逐字标注「摘自+运行命令」——写库文档前必读
+- 仓库根新增《文档组织规范》（readme.md）：配套代码目录与文档同名、单篇不设「## 配套代码」章、开头不写引言交代配套代码出处、章节目录不带序号、**代码文件名不带序号**、**摘写代码块顶格且结构自洽（不截孤立片段）**、**操作篇必须附可复制 curl 验证命令**、代码块逐字标注「摘自+运行命令」——写库文档前必读
 - MongoDB 由三篇改两篇：《MongoDB 基础》（环境准备+init 造数→NoSQL/_id→CRUD+游标分页→索引→查询优化→聚合→事务）+《MongoDB 操作》（koa2+Mongoose 分层：routes/controller/service/models+错误中间件，ValidationError→422/E11000→409/CastError→400），进阶篇删除（副本集读写分离/分片等高深内容弃）
 - 配套代码分家：`code/MongoDB 基础`（纯官方驱动+`npm run init` 幂等造数，数据对齐 mysql_demo 的 users/products/orders，字段 snake_case、status 用数字）+ `code/MongoDB 操作`（mongoose-demo-koa，端口 3001，`npm run dev`）；旧 mongo-demo 目录已删
 - 实测坑：① 09-index 的正则包含匹配也走 IXSCAN——区别在 `keysExamined`（全键扫描），不是 docsExamined，别照搬「不走索引」的说法；② mongosh 取 ObjectId 十六进制：`.str` 在新版 mongosh 不灵，用 init 输出顺序 id 或驱动取；③ init 用解构 `{ user, ...rest }` 剥临时映射字段，展开写会把 `user:0` 带进文档
