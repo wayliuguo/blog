@@ -1,0 +1,18 @@
+{
+  "name": "mongoose-demo-koa",
+  "private": true,
+  "version": "1.0.0",
+  "description": "《MongoDB 操作》配套示范工程：koa2 + Mongoose（分层、Schema 校验、populate、事务、聚合报表）",
+  "type": "commonjs",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node src/server.js"
+  },
+  "dependencies": {
+    "@koa/router": "^13.1.0",
+    "dotenv": "^16.4.5",
+    "koa": "^2.15.3",
+    "koa-bodyparser": "^4.4.1",
+    "mongoose": "^8.9.0"
+  }
+}

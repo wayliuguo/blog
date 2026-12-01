@@ -1,0 +1,21 @@
+{
+  "name": "mongo-basics-demo",
+  "version": "1.0.0",
+  "description": "《Node.js 后端知识体系》「MongoDB 基础」篇配套示例：官方 mongodb 驱动（CRUD、索引、查询优化、聚合、事务），刻意不用 ODM；init 脚本统一造数，数据与 mysql_demo 的 users/products/orders 一致。",
+  "type": "commonjs",
+  "main": "src/lib.js",
+  "scripts": {
+    "init": "node src/init.js",
+    "connect": "node src/01-connect.js",
+    "crud": "node src/02-crud.js",
+    "objectid": "node src/03-objectid.js",
+    "index": "node src/09-index.js",
+    "explain": "node src/10-explain.js",
+    "aggregate": "node src/11-aggregate.js",
+    "tx": "node src/12-transaction.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "mongodb": "^6.10.0"
+  }
+}

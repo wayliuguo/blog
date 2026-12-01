@@ -8,7 +8,7 @@ import { CheckinRecord } from '../../modules/checkin/checkin-record.entity'
 
 /**
  * TypeORM 数据库模块：synchronize 必须 false，表结构由 sql/schema.sql 管理
- * （迁移的工程化见《MySQL 操作篇》）。实体在此集中注册。
+ * （迁移的工程化见《MySQL 操作》）。实体在此集中注册。
  */
 @Module({
     imports: [

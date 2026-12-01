@@ -4,7 +4,7 @@
 
 一句话定位：**刻意不用 ORM**，直接用 `mysql2` 原生驱动，把最基础的 CRUD 与 JOIN 落成能跑、能改的脚本——每一条 SQL 都可见、可改、可观察。
 
-> 索引 / EXPLAIN / 事务 / 锁的实验脚本在 `code/MySQL 进阶`；TypeORM 工程见《MySQL 操作篇》（`code/orm-demo`）。
+> 索引 / EXPLAIN / 事务 / 锁的实验脚本在 `code/MySQL 进阶`；TypeORM 工程见《MySQL 操作》（`code/MySQL 操作/orm-demo`）。
 
 ---
 

@@ -1246,19 +1246,3 @@ EXPLAIN SELECT * FROM orders WHERE created_at >= '2024-01-15'
 □ 每个慢查询都要：EXPLAIN → 确认是否走索引 → 优化 SQL 或加索引
 □ 优化后验证：rows 是否明显减少，Extra 是否更优
 ```
-
-
-
-## 配套代码
-
-本篇的可运行示例在仓库 `node/mysql/code/MySQL 进阶`（建库建表与演示数据的 SQL 全部内联在篇首环境准备，复制执行即可；mysql2 原生 CRUD / JOIN 脚本与 TypeORM 全解见《MySQL 操作篇》）。
-
-| 脚本 | npm script | 对应小节 |
-| --- | --- | --- |
-| `code/MySQL 进阶/sql/explain-cases.sql` | 在 MySQL 客户端逐条执行 | 索引原理：EXPLAIN 十条用例 |
-| `code/MySQL 进阶/src/explain.js` | `npm run explain` | 索引原理：EXPLAIN 六列读法（10 条用例自动打印） |
-| `code/MySQL 进阶/src/transaction.js` | `npm run tx` | 事务与锁：ACID 原子性 |
-| `code/MySQL 进阶/src/lock.js` | `npm run lock` | 事务与锁：乐观锁与悲观锁 / 库存扣减（FOR UPDATE） |
-| `code/MySQL 进阶/src/oversell.js` | `npm run oversell` | 事务与锁：防超卖（200 并发对照实验） |
-
-

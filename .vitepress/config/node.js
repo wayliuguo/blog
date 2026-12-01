@@ -32,16 +32,7 @@ export default [
                 items: [
                     { text: 'MySQL 基础', link: '/node/mysql/MySQL 基础' },
                     { text: 'MySQL 进阶', link: '/node/mysql/MySQL 进阶' },
-                    { text: 'MySQL 操作篇', link: '/node/mysql/MySQL 操作篇' }
-                ]
-            },
-            {
-                text: 'PostgreSQL',
-                collapsed: false,
-                items: [
-                    { text: 'PostgreSQL 基础', link: '/node/postgresql/PostgreSQL 基础' },
-                    { text: 'PostgreSQL 进阶', link: '/node/postgresql/PostgreSQL 进阶' },
-                    { text: 'PostgreSQL 操作篇', link: '/node/postgresql/PostgreSQL 操作篇' }
+                    { text: 'MySQL 操作', link: '/node/mysql/MySQL 操作' }
                 ]
             },
             {
@@ -49,8 +40,7 @@ export default [
                 collapsed: false,
                 items: [
                     { text: 'MongoDB 基础', link: '/node/mongodb/MongoDB 基础' },
-                    { text: 'MongoDB 进阶', link: '/node/mongodb/MongoDB 进阶' },
-                    { text: 'MongoDB 操作篇', link: '/node/mongodb/MongoDB 操作篇' }
+                    { text: 'MongoDB 操作', link: '/node/mongodb/MongoDB 操作' }
                 ]
             },
             {

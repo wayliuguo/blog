@@ -1,48 +1,159 @@
-# 文档组织规范
-
-本规范是**通用**写作约定，适用于博客所有板块（`ai/ frontend/ interview/ node/`）。它是一份写给 AI（以及协作者）的指引：每次新建或修改博客文档前，先按这里的约定产出，再以仓库内配套校验脚本兜底。约定已在 `node/` 全量落地，可作为现成实例参考。
-
-本规范按主题拆分为：`readme.md`（本文件，编排章节）与 `reference/` 下五篇细则。各章节与细则篇的对应如下：
-
-| 章节 | 细则篇 |
-| ---- | ---- |
-| 1. 板块、模块与配套代码 | [`reference/板块与配套代码.md`](./reference/板块与配套代码.md) |
-| 2. 单篇文档体例 | [`reference/单篇体例.md`](./reference/单篇体例.md) |
-| 3. 代码片段与配套代码表 | [`reference/代码片段与配套代码表.md`](./reference/代码片段与配套代码表.md) |
-| 4. 改动后的校验 | [`reference/改动后的校验.md`](./reference/改动后的校验.md) |
-
-按内容涉及范围来读：确认目录结构看第 1 章，写单篇正文看第 2、3 章，改完兜底看第 4 章。
-
----
-
-## 1. 板块、模块与配套代码
-
-博客基于 VitePress（`base: '/blog/'`），按内容领域分板块（`ai / frontend / interview / node/`），板块下再分「模块」。所有目录与文档文件名**不带数字前缀**，真实阅读顺序以侧边栏为准。配套代码放 `<板块>/<模块>/code/<项目名>/`，被 `srcExclude` 排除出页面集合。测量型模块的配套代码做成「实验台」，让结论可复现。
-
-详见 [`reference/板块与配套代码.md`](./reference/板块与配套代码.md)。
-
-## 2. 单篇文档体例
-
-一篇标准文档固定骨架：篇标题 → 小节标题（问题 / 判断句）正文 → `## 配套代码`。篇首不写元叙述铺垫，篇标题后直接进第一个小节；小节标题写成可回答的问题或判断句，篇间引用写「见第 X 篇」，ASCII 图用裸围栏。**不写 `## 参考` 小节**：不设模块总结页，篇间导航由 VitePress 自动 prev/next 承载。
-
-长章按「章 → 子层 → 手段」三层钻取：**标题即结论**，结构化表达（表格 / 列表，ASCII 按需）直接跟在标题下，证据跟在结论的列表项后。
-
-详见 [`reference/单篇体例.md`](./reference/单篇体例.md)。
-
-## 3. 代码片段与配套代码表
-
-正文代码块**必须逐字来自标注的脚本**，每个代码块上方标注来源；无脚本的纯 API 速查标为「示意片段」。`## 配套代码` 表列出脚本、npm script 与覆盖小节。行内代码写双花括号用 `<code v-pre>`。
-
-详见 [`reference/代码片段与配套代码表.md`](./reference/代码片段与配套代码表.md)。
-
-## 4. 改动后的校验
-
-不设模块总结页（总结.md）：模块知识收口靠侧边栏目录与各篇正文，不再维护汇总性元页面；各章节结尾也**不写 `## 参考` 小节**（不挂总结入口、不手写上一篇 / 下一篇导航，交给 VitePress 自动 prev/next）。面试题**不再内嵌各模块**：统一收敛到 `/interview`（按下分 `前端` / `后端` / `ai` 三个父目录组织），自由格式作答（题面先行 + 要点，不强制四槽骨架）。
-
-改完文档按序跑：链接检查 → 侧边栏覆盖 → 代码同步 → 构建。VitePress 构建会被宿主安全删除保护拦在清空 `.vitepress/.temp` 一步，绕法是 `NODE_OPTIONS=` 干净环境启动：
-
-```bash
-NODE_OPTIONS= node node_modules/vitepress/bin/vitepress.js build .
+## 合理的嵌套目录
+属于递进关联关系的，需要按照目录层级进行组织。
+```
+## SQL 基础
+- 查询（SELECT）
+- 插入（INSERT）
+- 更新（UPDATE）
+- 删除（DELETE）
+- ...
+### 查询（SELECT）
+### 插入（INSERT）
+### 更新（UPDATE）
+### 删除（DELETE）
+### ...
 ```
 
-详见 [`reference/改动后的校验.md`](./reference/改动后的校验.md)。
+## 内容表达需要结构化
+```
+### SQL 语句的完整执行顺序
+```
+SELECT   DISTINCT  列名       -- 6. 选择需要的列，去重
+  FROM  表名                  -- 1. 确定数据来源
+  JOIN  其他表   ON 条件       -- 2. 关联其他表
+ WHERE  条件                  -- 3. 过滤行
+ GROUP BY  列名               -- 4. 分组
+HAVING  分组条件              -- 5. 过滤分组
+ ORDER BY  列名               -- 7. 排序
+ LIMIT  数量 OFFSET 偏移       -- 8. 分页
+```
+- 记忆顺序：FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
+- 例子：
+  ```
+    SELECT
+        u.id,
+        u.username,
+        COUNT(o.id) AS order_count,
+        SUM(o.amount) AS total_amount
+    FROM users u
+    LEFT JOIN orders o ON o.user_id = u.id
+    WHERE o.status = 1          -- 只统计已完成的订单
+    AND o.created_at >= '2024-01-01'    -- 统计今年的数据
+    GROUP BY u.id, u.username                 -- 按用户分组
+    HAVING total_amount > 100             -- 过滤总金额 > 100 的用户
+    ORDER BY total_amount DESC            -- 降序排列
+    LIMIT 10;                             -- 取前 10 名
+  ```
+- WHERE 和 HAVING 的区别：
+ - WHERE 在分组前过滤行，不能使用聚合函数；
+ - HAVING 在分组后过滤组，只能使用聚合函数或 GROUP BY 中的列；
+```
+
+## 配套代码组织
+- 如果是有一定复杂度需要配套代码进行验证加深理解的，需要提供配套代码
+- 配套代码的目录放在与文档目录同级的目录的 code 目录下
+- code 目录下的目录结构与文档名称保持一致，如
+  - 文档目录：
+    - MySQL 基础
+    - MySQL 进阶
+    - MySQL 操作
+  - 配套代码目录：
+    - MySQL 基础
+    - MySQL 进阶
+    - MySQL 操作
+- 文档中不要再重复交代配套代码的出处
+
+## 适当的代码说明
+摘自相对位置（如： ./code/Express 基础/src/http-baseline.js）（运行命令如：npm run http）
+```
+const http = require('node:http')
+
+const server = http.createServer((req, res) => {
+    if (req.url === '/user') {
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ id: 1, name: 'well' }))
+    } else {
+        res.statusCode = 404
+        res.end('Not Found')
+    }
+})
+
+server.listen(3000, () => {
+    console.log('node:http 版本运行在 http://localhost:3000')
+})
+```
+
+
+## 适当使用表格或ASCII图表表达复杂的关系或流程
+```
+- 表示用户表：
+```
+| id | username | email | created_at |
+|:---|:---|:---|:---|
+| `INT` 主键自增 | `VARCHAR(50)` 非空 | `VARCHAR(100)` 非空 | `DATETIME` 默认当前时间 |
+```
+- libuv 事件循环
+```
+┌─────────────────────────┐
+│         timers          │  setTimeout / setInterval
+└────────────┬────────────┘
+             │
+             ▼
+┌─────────────────────────┐
+│    pending callbacks    │  推迟到下一轮的系统回调
+└────────────┬────────────┘
+             │
+             ▼
+┌─────────────────────────┐
+│      idle / prepare     │  Node 内部使用
+└────────────┬────────────┘
+             │
+             ▼
+┌─────────────────────────┐
+│          poll           │  I/O 事件处理核心
+└────────────┬────────────┘
+             │
+             ▼
+┌─────────────────────────┐
+│         check           │  setImmediate
+└────────────┬────────────┘
+             │
+             ▼
+┌─────────────────────────┐
+│     close callbacks     │  资源关闭回调
+└────────────┬────────────┘
+             │
+             └───────────► 下一轮
+```
+```
+
+## 禁忌行为
+- 不需要文档开头的信息引言冗余，如：
+  ```
+    # xxx
+    这是xxx，配套代码是什么？本篇做了什么？
+    ## 标题
+  ```
+  - 这里的开头的表达就冗余，不需要交代过多的过多的引言信息
+- 表达上要结构化，不能是散乱的,如
+  ```
+  // 反例
+  ## MySQL
+  MySQL 基础的有查询、插入、更新、删除等操作，查询语句为：xxx
+
+  // 正例
+  ## MySQL
+   - 查询（SELECT）
+     ...
+   - 插入（INSERT）
+   - 更新（UPDATE）
+   - 删除（DELETE）
+   - ...
+  ```
+- 文档中不需要把配套代码在文档中一个目录交代
+- 章节目录不要体现序号
+  ```
+  // 反例
+  ### ① xxx
+  ###② xxx
+  ```
