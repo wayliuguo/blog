@@ -1,6 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
-import { CacheModule } from '../cache/cache.module'
-import { logger } from '../common/logger.middleware'
+import { CacheModule } from '../../shared/cache/cache.module'
+import { logger } from '../../common/middlewares/logger.middleware'
 import { UsersModule } from '../users/users.module'
 import { OrdersController } from './orders.controller'
 import { OrdersService } from './orders.service'

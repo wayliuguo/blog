@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { UsersService } from '../users/users.service'
 
 export interface OrderItem {
@@ -13,7 +14,7 @@ export class OrdersService {
 
     constructor(
         private readonly usersService: UsersService, // NestJS 自动注入
-        @Inject('CONFIG') private readonly config: { port: number } // 通过 token 注入
+        private readonly config: ConfigService // @nestjs/config 暴露的 ConfigService（isGlobal，无需 imports）
     ) {}
 
     findAll(): OrderItem[] {
@@ -30,7 +31,7 @@ export class OrdersService {
         return {
             orders: this.orders.length,
             users: this.usersService.findAll().length, // 复用 UsersModule 导出的 UsersService
-            port: this.config.port
+            port: this.config.get<number>('app.port')
         }
     }
 }

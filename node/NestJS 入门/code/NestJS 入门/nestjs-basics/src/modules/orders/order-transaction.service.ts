@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
 import { DataSource } from 'typeorm'
-import { Order } from '../relations/relations.entity'
-import { User } from '../users/entities/user.entity'
+import { Order } from '../../database/entities/relations.entity'
+import { User } from '../../database/entities/user.entity'
 
 // 需要本地 MySQL（见 database.module.ts）；它没有被 AppModule 导入，
 // 因为连不上数据库时应用会启动失败。用法本身是完整可复制的。

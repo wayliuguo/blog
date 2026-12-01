@@ -15,13 +15,13 @@ import {
     UseGuards,
     UseInterceptors
 } from '@nestjs/common'
-import { HttpExceptionFilter } from '../common/http-exception.filter'
-import { LoggingInterceptor } from '../common/logging.interceptor'
-import { ParseIdPipe } from '../common/parse-id.pipe'
-import { RolesGuard } from '../common/roles.guard'
+import { HttpExceptionFilter } from '../../common/filters/http-exception.filter'
+import { LoggingInterceptor } from '../../common/interceptors/logging.interceptor'
+import { ParseIdPipe } from '../../common/pipes/parse-id.pipe'
+import { RolesGuard } from '../../common/guards/roles.guard'
 import { CreateUserDto } from './dto/create-user.dto'
 import { UpdateUserDto } from './dto/update-user.dto'
-import { User } from './entities/user.entity'
+import { User } from '../../database/entities/user.entity'
 import { UsersService } from './users.service'
 
 @Controller('users') // 路由前缀：所有路由都以 /users 开头

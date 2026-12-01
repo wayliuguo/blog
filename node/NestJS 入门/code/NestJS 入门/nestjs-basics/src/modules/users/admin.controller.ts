@@ -1,7 +1,7 @@
 import { Controller, Get, UseGuards } from '@nestjs/common'
-import { Roles } from '../common/roles.decorator'
-import { RolesGuard } from '../common/roles.guard'
-import { User } from './entities/user.entity'
+import { Roles } from '../../common/decorators/roles.decorator'
+import { RolesGuard } from '../../common/guards/roles.guard'
+import { User } from '../../database/entities/user.entity'
 import { UsersService } from './users.service'
 
 @Controller('admin')

@@ -1,7 +1,7 @@
 // 生命周期钩子的确定性演示：起 app → 观察 onModuleInit → app.close() → 观察 destroy 链
 // 运行：npm run lifecycle
 import { NestFactory } from '@nestjs/core'
-import { AppModule } from '../app.module'
+import { AppModule } from '../../app.module'
 
 async function bootstrap() {
     console.log('--- NestFactory.create 开始（容器构建中，之后才会触发各模块的 onModuleInit）---')

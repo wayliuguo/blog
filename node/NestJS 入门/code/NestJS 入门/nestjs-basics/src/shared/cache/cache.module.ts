@@ -1,5 +1,5 @@
 import { DynamicModule, Module } from '@nestjs/common'
-import { ConfigService } from '../config/config.service'
+import { ConfigService } from '@nestjs/config'
 import { CacheModuleOptions } from './cache.options'
 import { CacheService } from './cache.service'
 
@@ -28,7 +28,7 @@ export class CacheModule {
                 {
                     provide: 'CACHE_OPTIONS',
                     useFactory: (config: ConfigService) => ({
-                        ttl: Number(config.get('CACHE_TTL') ?? 60)
+                        ttl: config.get<number>('cache.ttl') ?? 60
                     }),
                     inject: [ConfigService]
                 },

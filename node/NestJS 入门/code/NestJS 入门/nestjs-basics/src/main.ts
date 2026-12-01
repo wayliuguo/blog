@@ -2,9 +2,9 @@ import 'reflect-metadata'
 import { ValidationPipe } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { AppModule } from './app.module'
-import { AuthGuard } from './common/auth.guard'
-import { HttpExceptionFilter } from './common/http-exception.filter'
-import { TimingInterceptor } from './common/timing.interceptor'
+import { AuthGuard } from './common/guards/auth.guard'
+import { HttpExceptionFilter } from './common/filters/http-exception.filter'
+import { TimingInterceptor } from './common/interceptors/timing.interceptor'
 
 async function bootstrap() {
     const app = await NestFactory.create(AppModule)

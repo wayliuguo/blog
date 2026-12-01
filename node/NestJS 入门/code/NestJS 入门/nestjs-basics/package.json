@@ -6,12 +6,14 @@
     "start": "ts-node src/main.ts",
     "dev": "ts-node --watch src/main.ts",
     "build": "tsc -p tsconfig.json",
-    "lifecycle": "ts-node src/lifecycle/demo-run.ts",
-    "redis": "ts-node src/redis/demo-run.ts",
-    "scope": "ts-node src/di/scope-and-circular.ts"
+    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "lifecycle": "ts-node src/demo/lifecycle/demo-run.ts",
+    "redis": "ts-node src/shared/redis/demo-run.ts",
+    "scope": "ts-node src/demo/di/scope-and-circular.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",
+    "@nestjs/config": "^3.3.0",
     "@nestjs/core": "^10.4.15",
     "@nestjs/platform-express": "^10.4.15",
     "@nestjs/typeorm": "^10.0.2",
@@ -24,8 +26,14 @@
     "typeorm": "^0.3.20"
   },
   "devDependencies": {
+    "@nestjs/testing": "^10.4.15",
     "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.14",
     "@types/node": "^20.11.0",
+    "@types/supertest": "^6.0.2",
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.2.5",
     "ts-node": "^10.9.2",
     "typescript": "^5.4.0"
   }

@@ -1,23 +1,23 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core'
 import { AppController } from './app.controller'
-import { CacheModule } from './cache/cache.module'
-import { AllExceptionsFilter } from './common/all-exceptions.filter'
-import { AuthGuard } from './common/auth.guard'
-import { LoggerMiddleware } from './common/logger.middleware'
-import { ParseIdPipe } from './common/parse-id.pipe'
-import { RolesGuard } from './common/roles.guard'
-import { TransformInterceptor } from './common/transform.interceptor'
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter'
+import { AuthGuard } from './common/guards/auth.guard'
+import { RolesGuard } from './common/guards/roles.guard'
+import { TransformInterceptor } from './common/interceptors/transform.interceptor'
+import { LoggerMiddleware } from './common/middlewares/logger.middleware'
+import { ParseIdPipe } from './common/pipes/parse-id.pipe'
 import { ConfigModule } from './config/config.module'
-import { ConfigService } from './config/config.service'
-import { GreetingService } from './greeting/greeting.service'
-import { LifecycleDemoService } from './lifecycle/lifecycle-demo.service'
-import { OrdersModule } from './orders/orders.module'
-import { UsersModule } from './users/users.module'
+import { GreetingService } from './demo/greeting/greeting.service'
+import { LifecycleDemoService } from './demo/lifecycle/lifecycle-demo.service'
+import { OrdersModule } from './modules/orders/orders.module'
+import { UsersModule } from './modules/users/users.module'
+import { CacheModule } from './shared/cache/cache.module'
 
 @Module({
     imports: [
-        ConfigModule, // @Global 模块，Provider 在所有模块里都能注入
+        ConfigModule, // @nestjs/config 包装：isGlobal，所有模块不用 imports 也能注入 ConfigService
         CacheModule.forRoot({ ttl: 60 }), // 动态模块：把配置在导入时传进去
         UsersModule, // 业务模块
         OrdersModule // 业务模块，它自己 imports 了 UsersModule
@@ -31,7 +31,7 @@ import { UsersModule } from './users/users.module'
         // useFactory：需要运行时逻辑（或异步）时用，inject 声明工厂函数的依赖
         {
             provide: 'DB_CONNECTION',
-            useFactory: (config: ConfigService) => ({ host: config.get('DB_HOST') }),
+            useFactory: (config: ConfigService) => ({ host: config.get('database.host') }),
             inject: [ConfigService]
         },
         // 全局组件推荐用 Provider 形式注册：可以注入依赖；数组顺序就是执行顺序

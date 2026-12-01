@@ -1,13 +1,18 @@
-import { Global, Module } from '@nestjs/common'
-import { ConfigService } from './config.service'
+import { Module } from '@nestjs/common'
+import { ConfigModule as NestConfigModule } from '@nestjs/config'
+import configuration from './configuration'
 
-@Global()
+// forRoot 干三件事：按 NODE_ENV 选 .env 文件、把 configuration() 的返回值挂进容器、
+// isGlobal 让所有模块不用 imports 也能注入 ConfigService
 @Module({
-    providers: [
-        ConfigService,
-        // useValue：注入常量或配置对象，取值要配 @Inject('CONFIG')
-        { provide: 'CONFIG', useValue: { port: 3000 } }
+    imports: [
+        NestConfigModule.forRoot({
+            isGlobal: true,
+            envFilePath: [`.env.${process.env.NODE_ENV ?? 'development'}`, '.env'],
+            load: [configuration],
+            cache: true
+        })
     ],
-    exports: [ConfigService, 'CONFIG']
+    exports: [NestConfigModule]
 })
 export class ConfigModule {}

@@ -1,6 +1,6 @@
 import { Controller, Get, Inject } from '@nestjs/common'
-import { CacheService } from './cache/cache.service'
-import { GreetingService } from './greeting/greeting.service'
+import { CacheService } from './shared/cache/cache.service'
+import { GreetingService } from './demo/greeting/greeting.service'
 
 @Controller()
 export class AppController {

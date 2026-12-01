@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .env
+# 演示工程的 .env 只含占位值，需要随代码提交
+!node/NestJS 入门/code/NestJS 入门/nestjs-basics/.env
 .vitepress/cache
 .vitepress/.temp*
 .vitepress/dist

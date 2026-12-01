@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { User } from './entities/user.entity'
+import { User } from '../../database/entities/user.entity'
 import { UsersService } from './users.service'
 
 // 接数据库时用这一层把 Repository 注册进来。它需要本地 MySQL 才能启动，

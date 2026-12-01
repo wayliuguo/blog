@@ -6,7 +6,7 @@ IoC（控制反转）是 NestJS 的地基：**对象的创建和依赖组装交�
 
 `manual-wiring.ts` 演示了没有 IoC 时的写法：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/di/manual-wiring.ts`（反面示例，随项目一起编译，不接入 AppModule）
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/di/manual-wiring.ts`（反面示例，随项目一起编译，不接入 AppModule）
 
 ```ts
 import { Injectable } from '@nestjs/common'
@@ -39,7 +39,7 @@ DI 的做法是反转：类只声明"我需要 `UserService`"（构造函数参�
 
 ## @Injectable 与构造函数注入
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/greeting/greeting.service.ts`（运行：`npm start`）
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/greeting/greeting.service.ts`（运行：`npm start`）
 
 ```ts
 import { Injectable } from '@nestjs/common'
@@ -76,21 +76,27 @@ class Container {
     // 这样每个 Provider 在整个应用中只有一个实例（单例模式）
     private instances = new Map<any, any>()
 
+// …
     resolve<T>(token: any): T {
         // 单例检查：如果已经创建过，直接返回
+        // 这保证了整个应用中同一个 Provider 只有一个实例
         if (this.instances.has(token)) {
             return this.instances.get(token)
         }
 
         // 关键步骤：读取构造函数的参数类型
         // design:paramtypes 是 TypeScript 编译时自动生成的元数据
+        // 例如 constructor(userService: UserService) 会生成 [UserService]
         // 注意：只有被装饰器修饰的类才会生成这个元数据
         const paramTypes: any[] = Reflect.getMetadata('design:paramtypes', token) || []
 
         // 递归解析每个参数的依赖
+        // 比如 paramTypes = [UserService, Logger]
+        // 就会调用 resolve(UserService) 和 resolve(Logger)
         const args = paramTypes.map(paramType => this.resolve(paramType))
 
         // 用解析好的依赖实例化类
+        // 等价于 new token(arg1, arg2, ...)
         const instance = new token(...args)
 
         // 缓存为单例
@@ -124,18 +130,25 @@ resolve(UserController)
 
 构造函数按类型注入是"类令牌"。当依赖不是类（配置对象、连接实例、接口实现）时，用字符串/Symbol 令牌 + `@Inject` 显式声明：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/cache/cache.service.ts`（运行：`npm start`）
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/shared/cache/cache.service.ts`（运行：`npm start`）
 
 ```ts
-constructor(
-    @Inject('CACHE_OPTIONS') private readonly options: { ttl: number } // 动态模块传进来的配置
-) {}
+    constructor(
+        @Inject('CACHE_OPTIONS') private readonly options: { ttl: number } // 动态模块传进来的配置
+    ) {}
 ```
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/config/config.module.ts`（运行：`npm start`）
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/app.module.ts`（运行：`npm start`）
 
 ```ts
-{ provide: 'CONFIG', useValue: { port: 3000 } }   // provide 就是令牌，useValue 是实例
+        // useClass：Token 是字符串 'GREETING'，Nest 会 new GreetingService() 后挂到这个 Token 上
+        { provide: 'GREETING', useClass: GreetingService },
+        // useFactory：需要运行时逻辑（或异步）时用，inject 声明工厂函数的依赖
+        {
+            provide: 'DB_CONNECTION',
+            useFactory: (config: ConfigService) => ({ host: config.get('database.host') }),
+            inject: [ConfigService]
+        },
 ```
 
 三段对应关系：`provide`（令牌）→ `useValue`/`useClass`/`useFactory`（怎么造）→ 消费端 `@Inject(令牌)`（怎么拿）。字符串令牌建议统一常量化（`export const CONFIG = 'CONFIG'`）防止拼错；Symbol 天然不冲突，适合库代码。
@@ -144,7 +157,7 @@ constructor(
 
 默认全单例不总是对的——想在每个请求里拿到"当前请求"上下文（请求 ID、当前用户），就需要别的生命周期。配套工程 `scope-and-circular.ts` 用实例编号实验把三种作用域跑给你看：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/di/scope-and-circular.ts`（运行：`npm run scope`）
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/di/scope-and-circular.ts`（运行：`npm run scope`）
 
 ```ts
 // DEFAULT（默认）：单例模式，整个应用共享一个实例
@@ -192,7 +205,7 @@ GET /cascade → {"controller":16,"reportService":17,...}   第 2 次 —— rep
 
 A 依赖 B、B 又依赖 A（如 UserService 查订单、OrderService 查用户），容器按拓扑序实例化会卡死。解法是双方都用 `forwardRef` 声明"这个依赖稍后再解析"：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/di/scope-and-circular.ts`（运行：`npm run scope`）
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/di/scope-and-circular.ts`（运行：`npm run scope`）
 
 ```ts
 @Injectable()

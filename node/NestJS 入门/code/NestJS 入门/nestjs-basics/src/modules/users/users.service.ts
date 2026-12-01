@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, OnApplicationShutdown, OnModuleInit } from '@nestjs/common'
-import { User } from './entities/user.entity'
+import { User } from '../../database/entities/user.entity'
 
 @Injectable()
 export class UsersService implements OnModuleInit, OnApplicationShutdown {
