@@ -215,7 +215,7 @@ app.listen(3000, () => {
 再看 `curl -i` 拿到的完整响应：
 
 ```
-$ curl -i http://localhost:3000/users
+curl -i http://localhost:3000/users
 HTTP/1.1 200 OK
 Content-Type: application/json
 Date: Thu, 17 Sep 2026 05:47:21 GMT
@@ -225,7 +225,7 @@ Content-Length: 51
 
 [{"id":1,"name":"张三"},{"id":2,"name":"李四"}]
 
-$ curl -i http://localhost:3000/users/42
+curl -i http://localhost:3000/users/42
 HTTP/1.1 200 OK
 Content-Type: application/json
 Date: Thu, 17 Sep 2026 05:47:21 GMT
@@ -235,7 +235,7 @@ Content-Length: 27
 
 {"id":42,"name":"用户42"}
 
-$ curl -i http://localhost:3000/nope
+curl -i http://localhost:3000/nope
 HTTP/1.1 404 Not Found
 Content-Type: application/json
 Date: Thu, 17 Sep 2026 05:47:21 GMT

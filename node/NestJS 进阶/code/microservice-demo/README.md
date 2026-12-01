@@ -42,17 +42,13 @@ npm run start:gateway
 curl http://localhost:3000/users/1
 
 # 创建用户
-curl -X POST http://localhost:3000/users \
-  -H "Content-Type: application/json" \
-  -d '{"name":"王五","email":"wangwu@example.com"}'
+curl -X POST http://localhost:3000/users -H "Content-Type: application/json" -d '{"name":"王五","email":"wangwu@example.com"}'
 
 # 获取订单
 curl http://localhost:3000/orders/1
 
 # 创建订单（会先校验 userId 是否存在）
-curl -X POST http://localhost:3000/orders \
-  -H "Content-Type: application/json" \
-  -d '{"userId":1,"product":"商品C","amount":50}'
+curl -X POST http://localhost:3000/orders -H "Content-Type: application/json" -d '{"userId":1,"product":"商品C","amount":50}'
 ```
 
 ## 通信说明

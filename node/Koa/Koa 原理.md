@@ -204,7 +204,7 @@ app.listen(3000, () => {
 再看 `curl -i` 拿到的完整响应：
 
 ```
-$ curl -i http://localhost:3000/users
+curl -i http://localhost:3000/users
 HTTP/1.1 200 OK
 X-Response-Time: 0ms
 Content-Type: application/json
@@ -215,7 +215,7 @@ Content-Length: 51
 
 [{"id":1,"name":"张三"},{"id":2,"name":"李四"}]
 
-$ curl -i http://localhost:3000/health
+curl -i http://localhost:3000/health
 HTTP/1.1 200 OK
 X-Response-Time: 0ms
 Content-Type: application/json
@@ -226,7 +226,7 @@ Content-Length: 15
 
 {"status":"ok"}
 
-$ curl -i http://localhost:3000/unknown
+curl -i http://localhost:3000/unknown
 HTTP/1.1 404 Not Found
 X-Response-Time: 0ms
 Content-Type: application/json

@@ -54,9 +54,7 @@ curl http://localhost:3000/users
 curl http://localhost:3000/users/42
 # 预期：{"id":42,"name":"用户42","email":"user42@test.com"}
 
-curl -X POST http://localhost:3000/users \
-  -H "Content-Type: application/json" \
-  -d '{"name":"王五","email":"ww@test.com"}'
+curl -X POST http://localhost:3000/users -H "Content-Type: application/json" -d '{"name":"王五","email":"ww@test.com"}'
 # 预期：{"id":<时间戳>,"name":"王五","email":"ww@test.com"}
 ```
 

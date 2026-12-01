@@ -409,13 +409,11 @@ API 语义与返回值：
 验证（新增 → 重复 → 更新 → 删除，一条链走完写操作，删的是刚建的用户，不动演示数据；`id` 为数据库分配的自增值）：
 
 ```bash
-curl -X POST http://127.0.0.1:3000/users -H "Content-Type: application/json" \
-     -d '{"username":"测试用户","email":"test-user@example.com"}'
+curl -X POST http://127.0.0.1:3000/users -H "Content-Type: application/json" -d '{"username":"测试用户","email":"test-user@example.com"}'
 # → 201 {"id":"<自增id>","email":"test-user@example.com","username":"测试用户",
 #        "phone":null,"age":null,"status":1,"balance":"0.00",...}
 
-curl -X POST http://127.0.0.1:3000/users -H "Content-Type: application/json" \
-     -d '{"username":"测试用户","email":"test-user@example.com"}'
+curl -X POST http://127.0.0.1:3000/users -H "Content-Type: application/json" -d '{"username":"测试用户","email":"test-user@example.com"}'
 # → 409 {"message":"唯一键冲突：email 已存在"}
 
 curl -X PUT http://127.0.0.1:3000/users/<自增id> -H "Content-Type: application/json" -d '{"balance": 88.88}'
@@ -649,12 +647,10 @@ export async function createOrderWithTransaction(userId: number, amount: number)
 验证（成功与失败各一条，`orderId`/`balanceLogId` 为自增值）：
 
 ```bash
-curl -X POST http://127.0.0.1:3000/orders -H "Content-Type: application/json" \
-     -d '{"userId": 1, "amount": 100}'
+curl -X POST http://127.0.0.1:3000/orders -H "Content-Type: application/json" -d '{"userId": 1, "amount": 100}'
 # → 201 {"orderId":"<新订单id>","remainingBalance":"900.00","balanceLogId":"<流水id>"}
 
-curl -X POST http://127.0.0.1:3000/orders -H "Content-Type: application/json" \
-     -d '{"userId": 5, "amount": 10}'
+curl -X POST http://127.0.0.1:3000/orders -H "Content-Type: application/json" -d '{"userId": 5, "amount": 10}'
 # → 400 {"message":"余额不足：当前余额 0.00，本次需扣 10.00"}
 ```
 
