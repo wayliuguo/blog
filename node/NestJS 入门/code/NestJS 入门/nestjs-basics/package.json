@@ -7,7 +7,8 @@
     "dev": "ts-node --watch src/main.ts",
     "build": "tsc -p tsconfig.json",
     "lifecycle": "ts-node src/lifecycle/demo-run.ts",
-    "redis": "ts-node src/redis/demo-run.ts"
+    "redis": "ts-node src/redis/demo-run.ts",
+    "scope": "ts-node src/di/scope-and-circular.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",

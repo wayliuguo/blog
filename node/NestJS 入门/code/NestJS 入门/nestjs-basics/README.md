@@ -35,6 +35,16 @@ nestjs-basics/
 │   │   ├── database.module.ts              # TypeOrmModule.forRoot（需要本地 MySQL，未接入 AppModule）
 │   │   └── database.options.ts             # dev / prod 两套 DataSourceOptions（synchronize 的区别）
 │   ├── greeting/greeting.service.ts        # useClass 绑定的那个类
+│   ├── di/
+│   │   ├── manual-wiring.ts                # 反面示例：没有 IoC 时的手动组装（随项目编译，不接入 AppModule）
+│   │   └── scope-and-circular.ts           # 三种作用域实例编号实验 + forwardRef 破环（npm run scope，自测完退出）
+│   ├── lifecycle/
+│   │   ├── lifecycle-demo.service.ts       # onModuleInit / onApplicationBootstrap 等钩子演示
+│   │   └── demo-run.ts                     # 钩子演示的独立运行入口（npm run lifecycle）
+│   ├── redis/
+│   │   ├── redis.module.ts                 # 通用模块 re-export + ioredis 客户端提供器
+│   │   ├── redis.service.ts                # get/set/del 与缓存语义封装
+│   │   └── demo-run.ts                     # Redis 演示的独立运行入口（npm run redis，需要本地 Redis）
 │   ├── orders/
 │   │   ├── orders.module.ts                # imports UsersModule / CacheModule + 函数式中间件
 │   │   ├── orders.controller.ts            # 订单路由

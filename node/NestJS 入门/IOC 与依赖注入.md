@@ -1,13 +1,14 @@
 # IoC 与依赖注入
 
-IoC（控制反转）是 NestJS 的地基：**对象的创建和依赖组装交给容器，你的类只声明"我需要什么"**。这一章从"没有容器会怎样"讲起，拆开容器的解析原理，然后讲清三种作用域和循环依赖这两个实际项目里绕不开的问题。
+IoC（控制反转）是 NestJS 的地基：**对象的创建和依赖组装交给容器，你的类只声明"我需要什么"**。
 
 ## 为什么需要 DI：手动组装的代价
 
-[manual-wiring.ts](/node/NestJS%20入门/code/nestjs-basics/src/di/manual-wiring.ts)演示了没有 IoC 时的写法：
+`manual-wiring.ts` 演示了没有 IoC 时的写法：
+
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/di/manual-wiring.ts`（反面示例，随项目一起编译，不接入 AppModule）
 
 ```ts
-// 摘自 code/nestjs-basics/src/di/manual-wiring.ts
 import { Injectable } from '@nestjs/common'
 
 // 本文件演示"没有 IoC"时的写法：自己 new、自己组装依赖链。
@@ -38,8 +39,9 @@ DI 的做法是反转：类只声明"我需要 `UserService`"（构造函数参�
 
 ## @Injectable 与构造函数注入
 
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/greeting/greeting.service.ts`（运行：`npm start`）
+
 ```ts
-// 摘自 code/nestjs-basics/src/greeting/greeting.service.ts
 import { Injectable } from '@nestjs/common'
 
 @Injectable()
@@ -64,10 +66,11 @@ export class UsersController {
 
 ## 容器解析原理：递归 + 单例缓存
 
-配套工程[nestjs-mini](/node/NestJS%20入门/code/nestjs-mini/index.ts)用约 400 行手写了容器核心，`resolve` 方法就是全部秘密：
+配套工程 `nestjs-mini` 用约 400 行手写了容器核心，`resolve` 方法就是全部秘密：
+
+> 摘自 `./code/NestJS 入门/nestjs-mini/index.ts`（在 nestjs-mini 目录下运行：`npm start`）
 
 ```ts
-// 摘自 code/nestjs-mini/index.ts
 class Container {
     // 单例缓存：token（类）→ 实例
     // 这样每个 Provider 在整个应用中只有一个实例（单例模式）
@@ -121,15 +124,17 @@ resolve(UserController)
 
 构造函数按类型注入是"类令牌"。当依赖不是类（配置对象、连接实例、接口实现）时，用字符串/Symbol 令牌 + `@Inject` 显式声明：
 
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/cache/cache.service.ts`（运行：`npm start`）
+
 ```ts
-// 摘自 code/nestjs-basics/src/cache/cache.service.ts
 constructor(
     @Inject('CACHE_OPTIONS') private readonly options: { ttl: number } // 动态模块传进来的配置
 ) {}
 ```
 
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/config/config.module.ts`（运行：`npm start`）
+
 ```ts
-// 摘自 code/nestjs-basics/src/config/config.module.ts
 { provide: 'CONFIG', useValue: { port: 3000 } }   // provide 就是令牌，useValue 是实例
 ```
 
@@ -137,10 +142,11 @@ constructor(
 
 ## 三种作用域：DEFAULT / REQUEST / TRANSIENT
 
-默认全单例不总是对的——想在每个请求里拿到"当前请求"上下文（请求 ID、当前用户），就需要别的生命周期。进阶配套工程[02-scope-and-circular.ts](/node/NestJS%20进阶/code/advanced-lab/src/02-scope-and-circular.ts)用实例编号实验把三种作用域跑给你看（`npm run 02scope`）：
+默认全单例不总是对的——想在每个请求里拿到"当前请求"上下文（请求 ID、当前用户），就需要别的生命周期。配套工程 `scope-and-circular.ts` 用实例编号实验把三种作用域跑给你看：
+
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/di/scope-and-circular.ts`（运行：`npm run scope`）
 
 ```ts
-// 摘自 code/advanced-lab/src/02-scope-and-circular.ts
 // DEFAULT（默认）：单例模式，整个应用共享一个实例
 @Injectable()
 export class SingletonService {}
@@ -186,14 +192,19 @@ GET /cascade → {"controller":16,"reportService":17,...}   第 2 次 —— rep
 
 A 依赖 B、B 又依赖 A（如 UserService 查订单、OrderService 查用户），容器按拓扑序实例化会卡死。解法是双方都用 `forwardRef` 声明"这个依赖稍后再解析"：
 
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/di/scope-and-circular.ts`（运行：`npm run scope`）
+
 ```ts
-// 摘自 code/advanced-lab/src/02-scope-and-circular.ts
 @Injectable()
 export class UserService implements IUser {
     constructor(
         @Inject(forwardRef(() => OrderService))
         private readonly orderService: IOrder
     ) {}
+
+    get peer(): IOrder {
+        return this.orderService
+    }
 }
 
 @Injectable()
@@ -202,6 +213,10 @@ export class OrderService implements IOrder {
         @Inject(forwardRef(() => UserService))
         private readonly userService: IUser
     ) {}
+
+    get peer(): IUser {
+        return this.userService
+    }
 }
 ```
 
@@ -213,15 +228,3 @@ GET /cycle → {"userService":19,"userServiceSees":20,"orderService":20,"orderSe
 ```
 
 `cycleClosed: true`——两边互相拿到对方且是同一组实例。但要明白：**forwardRef 是逃生舱不是设计**。出现循环依赖先想依赖方向是不是不对（抽出第三个服务），拆不开再 forwardRef。同一个文件里互相引用还有个 TDZ 陷阱：元数据在类定义时求值，后声明的类还在暂时性死区，会报 `Cannot access 'OrderService' before initialization`——脚本注释里给了完整解释。
-
-## 配套代码
-
-| 文件 | 对应小节 | 演示什么 |
-| --- | --- | --- |
-| `code/nestjs-basics/src/di/manual-wiring.ts` | 为什么需要 DI | 手动 new 组装 vs 容器注入的对照 |
-| `code/nestjs-basics/src/greeting/greeting.service.ts` | @Injectable | 最小可注入服务 |
-| `code/nestjs-mini/index.ts` | 容器原理 | 手写 Container.resolve：递归解析 + 单例缓存 |
-| `code/nestjs-basics/src/cache/cache.service.ts` | 注入令牌 | `@Inject('CACHE_OPTIONS')` 注入非类依赖 |
-| `code/advanced-lab/src/02-scope-and-circular.ts` | 作用域 + 循环依赖 | 三种作用域实例编号实验、传染效应、forwardRef 双向打破 |
-
-运行方式：作用域实验在 `code/advanced-lab` 下 `npm run 02scope`（自动起服务、打请求、打印编号）；其余在 `code/nestjs-basics` 下 `npm install && npm start`（需要 MySQL，配置见[数据库与缓存集成](/node/NestJS%20入门/数据库与缓存集成)）。
