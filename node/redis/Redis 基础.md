@@ -27,25 +27,25 @@ npm run init           # 唯一造数入口：先清 demo:*，再写入固定数
 摘自 `./code/Redis 基础/src/init.js`（运行：`npm run init`）
 
 ```javascript
-    // ---------- 1. 清场：删掉所有 demo: 前缀的 key，保证每次 init 结果一致 ----------
-    console.log('=== 1. 清场：删除 demo:* ===')
-    const oldKeys = await redis.keys('demo:*')
-    if (oldKeys.length) {
-        await redis.del(oldKeys)
-        console.log('  已删除', oldKeys.length, '个旧 key')
-    } else {
-        console.log('  没有旧 key，跳过')
-    }
+// ---------- 1. 清场：删掉所有 demo: 前缀的 key，保证每次 init 结果一致 ----------
+console.log('=== 1. 清场：删除 demo:* ===')
+const oldKeys = await redis.keys('demo:*')
+if (oldKeys.length) {
+    await redis.del(oldKeys)
+    console.log('  已删除', oldKeys.length, '个旧 key')
+} else {
+    console.log('  没有旧 key，跳过')
+}
 ```
 
 摘自 `./code/Redis 基础/src/init.js`（运行：`npm run init`）
 
 ```javascript
-    for (const p of PRODUCTS) {
-        const key = `demo:product:${p.id}`
-        await redis.set(key, JSON.stringify(p), 'EX', TTL)
-        console.log('  SET', key, JSON.stringify(p), 'EX', TTL)
-    }
+for (const p of PRODUCTS) {
+    const key = `demo:product:${p.id}`
+    await redis.set(key, JSON.stringify(p), 'EX', TTL)
+    console.log('  SET', key, JSON.stringify(p), 'EX', TTL)
+}
 ```
 
 实测输出（节选）：
@@ -91,67 +91,67 @@ Redis 快的原因可以压缩成三点：数据在内存；命令由单线程�
 | Set | 无序不重复 | 去重、标签、共同好友 |
 | ZSet | 每个成员带 score，按 score 排序 | 排行榜、延时队列、滑动窗口限流 |
 
-摘自 `./code/Redis 基础/src/01-data-types.js`（运行：`npm run types`）
+摘自 `./code/Redis 基础/src/data-types.js`（运行：`npm run types`）
 
 ```javascript
-    // ===== String：商品详情（整体读写的 JSON）=====
-    console.log('\n===== String：商品详情 =====')
-    const product = JSON.parse(await redis.get('demo:product:1'))
-    console.log('GET demo:product:1 =', product)
-    console.log('适用：整体读写、结构简单的数据（缓存对象、计数器）。')
+// ===== String：商品详情（整体读写的 JSON）=====
+console.log('\n===== String：商品详情 =====')
+const product = JSON.parse(await redis.get('demo:product:1'))
+console.log('GET demo:product:1 =', product)
+console.log('适用：整体读写、结构简单的数据（缓存对象、计数器）。')
 ```
 
-摘自 `./code/Redis 基础/src/01-data-types.js`（运行：`npm run types`）
+摘自 `./code/Redis 基础/src/data-types.js`（运行：`npm run types`）
 
 ```javascript
-    // ===== String：计数器（INCR 原子自增）=====
-    console.log('\n===== String：计数器 INCR =====')
-    await redis.set(TMP + 'view', 0, 'EX', 60)
-    const c1 = await redis.incr(TMP + 'view')
-    const c2 = await redis.incrby(TMP + 'view', 5)
-    console.log('INCR 后 =', c1, '，INCRBY 5 后 =', c2, '（原子自增，无需先读再写）')
+// ===== String：计数器（INCR 原子自增）=====
+console.log('\n===== String：计数器 INCR =====')
+await redis.set(TMP + 'view', 0, 'EX', 60)
+const c1 = await redis.incr(TMP + 'view')
+const c2 = await redis.incrby(TMP + 'view', 5)
+console.log('INCR 后 =', c1, '，INCRBY 5 后 =', c2, '（原子自增，无需先读再写）')
 ```
 
-摘自 `./code/Redis 基础/src/01-data-types.js`（运行：`npm run types`）
+摘自 `./code/Redis 基础/src/data-types.js`（运行：`npm run types`）
 
 ```javascript
-    // ===== Hash：用户资料（字段可单独更新）=====
-    console.log('\n===== Hash：用户资料 =====')
-    const profile = await redis.hgetall('demo:profile:1001')
-    console.log('HGETALL demo:profile:1001 =', profile)
-    console.log('适用：字段会被单独更新的对象，如 HSET 只改 city 不必整体覆盖。')
+// ===== Hash：用户资料（字段可单独更新）=====
+console.log('\n===== Hash：用户资料 =====')
+const profile = await redis.hgetall('demo:profile:1001')
+console.log('HGETALL demo:profile:1001 =', profile)
+console.log('适用：字段会被单独更新的对象，如 HSET 只改 city 不必整体覆盖。')
 ```
 
-摘自 `./code/Redis 基础/src/01-data-types.js`（运行：`npm run types`）
+摘自 `./code/Redis 基础/src/data-types.js`（运行：`npm run types`）
 
 ```javascript
-    // ===== List：队列（LPUSH + RPOP = FIFO）=====
-    console.log('\n===== List：队列 =====')
-    const queue = await redis.lrange('demo:queue:tasks', 0, -1)
-    console.log('LRANGE demo:queue:tasks =', queue)
-    await redis.lpush(TMP + 'queue', 'task-1', 'task-2')
-    console.log('LPUSH 后 RPOP =', await redis.rpop(TMP + 'queue'), '（队头先出）')
+// ===== List：队列（LPUSH + RPOP = FIFO）=====
+console.log('\n===== List：队列 =====')
+const queue = await redis.lrange('demo:queue:tasks', 0, -1)
+console.log('LRANGE demo:queue:tasks =', queue)
+await redis.lpush(TMP + 'queue', 'task-1', 'task-2')
+console.log('LPUSH 后 RPOP =', await redis.rpop(TMP + 'queue'), '（队头先出）')
 ```
 
-摘自 `./code/Redis 基础/src/01-data-types.js`（运行：`npm run types`）
+摘自 `./code/Redis 基础/src/data-types.js`（运行：`npm run types`）
 
 ```javascript
-    // ===== Set：标签去重 =====
-    console.log('\n===== Set：去重 =====')
-    const tags = await redis.smembers('demo:tags:node')
-    console.log('SMEMBERS demo:tags:node =', tags, '，SCARD =', await redis.scard('demo:tags:node'))
-    await redis.sadd(TMP + 'online', 'u1', 'u2', 'u1')
-    console.log('重复 SADD 后仍只有', await redis.smembers(TMP + 'online'), '（自动去重）')
+// ===== Set：标签去重 =====
+console.log('\n===== Set：去重 =====')
+const tags = await redis.smembers('demo:tags:node')
+console.log('SMEMBERS demo:tags:node =', tags, '，SCARD =', await redis.scard('demo:tags:node'))
+await redis.sadd(TMP + 'online', 'u1', 'u2', 'u1')
+console.log('重复 SADD 后仍只有', await redis.smembers(TMP + 'online'), '（自动去重）')
 ```
 
-摘自 `./code/Redis 基础/src/01-data-types.js`（运行：`npm run types`）
+摘自 `./code/Redis 基础/src/data-types.js`（运行：`npm run types`）
 
 ```javascript
-    // ===== ZSet：排行榜（按分数排序）=====
-    console.log('\n===== ZSet：排行榜 =====')
-    const top = await redis.zrevrange('demo:rank:scores', 0, 2, 'WITHSCORES')
-    console.log('ZREVRANGE demo:rank:scores Top3 =', top)
-    console.log('适用：排行榜、延时队列（score 存执行时间戳）。')
+// ===== ZSet：排行榜（按分数排序）=====
+console.log('\n===== ZSet：排行榜 =====')
+const top = await redis.zrevrange('demo:rank:scores', 0, 2, 'WITHSCORES')
+console.log('ZREVRANGE demo:rank:scores Top3 =', top)
+console.log('适用：排行榜、延时队列（score 存执行时间戳）。')
 ```
 
 **String 还是 Hash？** 整体读写、结构简单的对象用 String + JSON；字段会被单独更新的对象用 Hash（`HSET` 改一个字段，不必把整个 JSON 读出来再写回去）。
@@ -162,20 +162,20 @@ Redis 快的原因可以压缩成三点：数据在内存；命令由单线程�
 
 写入缓存时**必须带 TTL**；没有 TTL 的 key 只能等内存紧张时被淘汰，什么时候消失不可控。
 
-摘自 `./code/Redis 基础/src/02-expire.js`（运行：`npm run expire`）
+摘自 `./code/Redis 基础/src/expire.js`（运行：`npm run expire`）
 
 ```javascript
-    const k1 = PREFIX + 'a'
-    await redis.set(k1, 'hello')
-    await redis.expire(k1, 100)
-    console.log('EXPIRE 100 后 TTL =', await redis.ttl(k1), '(秒)')
+const k1 = PREFIX + 'a'
+await redis.set(k1, 'hello')
+await redis.expire(k1, 100)
+console.log('EXPIRE 100 后 TTL =', await redis.ttl(k1), '(秒)')
 
-    await redis.persist(k1)
-    console.log('PERSIST 后 TTL =', await redis.ttl(k1), '（-1 表示永不过期）')
+await redis.persist(k1)
+console.log('PERSIST 后 TTL =', await redis.ttl(k1), '（-1 表示永不过期）')
 
-    const k2 = PREFIX + 'b'
-    await redis.set(k2, 'world', 'EX', 200)
-    console.log('SET ... EX 200 后 TTL =', await redis.ttl(k2), '(秒)')
+const k2 = PREFIX + 'b'
+await redis.set(k2, 'world', 'EX', 200)
+console.log('SET ... EX 200 后 TTL =', await redis.ttl(k2), '(秒)')
 ```
 
 | TTL 返回值 | 含义 |
@@ -186,14 +186,14 @@ Redis 快的原因可以压缩成三点：数据在内存；命令由单线程�
 
 `SET ... EX` 比 `SET` + `EXPIRE` 两步更好：一条命令原子完成，不会出现「写了值但没设上过期」的半成品。
 
-摘自 `./code/Redis 基础/src/02-expire.js`（运行：`npm run expire`）
+摘自 `./code/Redis 基础/src/expire.js`（运行：`npm run expire`）
 
 ```javascript
-    const lockKey = PREFIX + 'lock'
-    const r1 = await redis.set(lockKey, 'token1', 'NX', 'EX', 30)
-    const r2 = await redis.set(lockKey, 'token2', 'NX', 'EX', 30)
-    console.log('第一次 SET NX EX =', r1, '（OK，抢占成功）')
-    console.log('第二次 SET NX EX =', r2, '（null，key 已存在，抢占失败）')
+const lockKey = PREFIX + 'lock'
+const r1 = await redis.set(lockKey, 'token1', 'NX', 'EX', 30)
+const r2 = await redis.set(lockKey, 'token2', 'NX', 'EX', 30)
+console.log('第一次 SET NX EX =', r1, '（OK，抢占成功）')
+console.log('第二次 SET NX EX =', r2, '（null，key 已存在，抢占失败）')
 ```
 
 到期清理由 Redis 自己做：访问时检查（惰性删除）+ 后台抽样检查（定期删除）。应用侧只负责写入时设 TTL、数据变更时删缓存。
@@ -207,26 +207,26 @@ Redis 快的原因可以压缩成三点：数据在内存；命令由单线程�
 | 读 | 查缓存 → 未命中查库 → 回写缓存并设 TTL | 热点请求不再打到数据库 |
 | 写 | 先写库 → 再删缓存 | 懒加载，下次读时自然回写新值；避免多次无效更新缓存 |
 
-摘自 `./code/Redis 基础/src/03-cache.js`（运行：`npm run cache`）
+摘自 `./code/Redis 基础/src/cache.js`（运行：`npm run cache`）
 
 ```javascript
-    async function getProduct(id) {
-        const cacheKey = PREFIX + 'product:' + id
-        const cached = await redis.get(cacheKey)
-        if (cached) return { data: JSON.parse(cached), hit: true }
-        const db = await slowQuery(id)
-        if (db) await redis.set(cacheKey, JSON.stringify(db), 'EX', 60)
-        return { data: db, hit: false }
-    }
+async function getProduct(id) {
+    const cacheKey = PREFIX + 'product:' + id
+    const cached = await redis.get(cacheKey)
+    if (cached) return { data: JSON.parse(cached), hit: true }
+    const db = await slowQuery(id)
+    if (db) await redis.set(cacheKey, JSON.stringify(db), 'EX', 60)
+    return { data: db, hit: false }
+}
 ```
 
-摘自 `./code/Redis 基础/src/03-cache.js`（运行：`npm run cache`）
+摘自 `./code/Redis 基础/src/cache.js`（运行：`npm run cache`）
 
 ```javascript
-    await redis.del(PREFIX + 'product:1') // 真实项目里先 UPDATE MySQL，再 DEL 这个 key
-    console.log('DEL demo:cache:product:1：缓存失效，下次读取会回源重建')
-    const r3 = await getProduct(1)
-    console.log('再次读取：', r3.hit ? 'hit' : 'miss（已回源重建）', r3.data)
+await redis.del(PREFIX + 'product:1') // 真实项目里先 UPDATE MySQL，再 DEL 这个 key
+console.log('DEL demo:cache:product:1：缓存失效，下次读取会回源重建')
+const r3 = await getProduct(1)
+console.log('再次读取：', r3.hit ? 'hit' : 'miss（已回源重建）', r3.data)
 ```
 
 实测输出（节选）：
@@ -249,20 +249,20 @@ DEL demo:cache:product:1：缓存失效，下次读取会回源重建
 
 查询一个根本不存在的数据，缓存里没有，每次都打到数据库。最低成本的防护是**缓存空值并设短 TTL**；更彻底的做法是在入口用布隆过滤器挡掉非法 id（本篇不展开）。
 
-摘自 `./code/Redis 基础/src/03-cache.js`（运行：`npm run cache`）
+摘自 `./code/Redis 基础/src/cache.js`（运行：`npm run cache`）
 
 ```javascript
-    const missKey = PREFIX + 'product:999'
-    const cachedMiss = await redis.get(missKey)
-    if (cachedMiss === null) {
-        const db = await slowQuery(999)
-        if (db === null) {
-            await redis.set(missKey, JSON.stringify(null), 'EX', 30)
-            console.log('回源为空，缓存空值 30s：GET 得到的是字符串 "null"，不是 null')
-        }
-    } else {
-        console.log('命中缓存空值，直接返回，不再访问数据库')
+const missKey = PREFIX + 'product:999'
+const cachedMiss = await redis.get(missKey)
+if (cachedMiss === null) {
+    const db = await slowQuery(999)
+    if (db === null) {
+        await redis.set(missKey, JSON.stringify(null), 'EX', 30)
+        console.log('回源为空，缓存空值 30s：GET 得到的是字符串 "null"，不是 null')
     }
+} else {
+    console.log('命中缓存空值，直接返回，不再访问数据库')
+}
 ```
 
 注意存进去的是字符串 `'null'`（`JSON.stringify(null)`），所以下一次 `get` 拿到的是 `'null'` 而不是 `null`——`cachedMiss === null` 就区分了「没缓存」和「缓存了空值」。空值 TTL 要短，否则真数据出现后还要等它过期。
@@ -271,18 +271,18 @@ DEL demo:cache:product:1：缓存失效，下次读取会回源重建
 
 热点 key 过期的瞬间，大量请求同时回源。用 `SET NX` 互斥锁只放一个请求去重建缓存，其余请求等一会重试。
 
-摘自 `./code/Redis 基础/src/03-cache.js`（运行：`npm run cache`）
+摘自 `./code/Redis 基础/src/cache.js`（运行：`npm run cache`）
 
 ```javascript
-        const locked = await redis.set(lockKey, requester, 'NX', 'EX', 5)
-        if (!locked) {
-            console.log(' ', requester, '未抢到锁，等 50ms 重试')
-            await new Promise(r => setTimeout(r, 50))
-            return getHotWithLock(requester)
-        }
-        console.log(' ', requester, '抢到锁，查库重建缓存')
-        await redis.set(hotKey, JSON.stringify(await slowQuery(1)), 'EX', 60)
-        await redis.del(lockKey)
+const locked = await redis.set(lockKey, requester, 'NX', 'EX', 5)
+if (!locked) {
+    console.log(' ', requester, '未抢到锁，等 50ms 重试')
+    await new Promise(r => setTimeout(r, 50))
+    return getHotWithLock(requester)
+}
+console.log(' ', requester, '抢到锁，查库重建缓存')
+await redis.set(hotKey, JSON.stringify(await slowQuery(1)), 'EX', 60)
+await redis.del(lockKey)
 ```
 
 锁的 TTL 必须大于重建缓存的最大耗时，否则锁先过期、缓存又被并发重建。
@@ -291,18 +291,18 @@ DEL demo:cache:product:1：缓存失效，下次读取会回源重建
 
 大量 key 在同一时刻集中过期，数据库压力骤增。最简单的解法是给 TTL 加随机抖动，把过期时刻打散。
 
-摘自 `./code/Redis 基础/src/03-cache.js`（运行：`npm run cache`）
+摘自 `./code/Redis 基础/src/cache.js`（运行：`npm run cache`）
 
 ```javascript
-    const baseTTL = 60
-    const uniform = []
-    const jittered = []
-    for (let i = 0; i < 10; i++) {
-        uniform.push(baseTTL)
-        jittered.push(baseTTL + Math.floor(Math.random() * 60))
-    }
-    console.log('统一 TTL 分布跨度 =', Math.max(...uniform) - Math.min(...uniform), 's（同一时刻集体过期）')
-    console.log('抖动 TTL 分布跨度 =', Math.max(...jittered) - Math.min(...jittered), 's（分散过期）')
+const baseTTL = 60
+const uniform = []
+const jittered = []
+for (let i = 0; i < 10; i++) {
+    uniform.push(baseTTL)
+    jittered.push(baseTTL + Math.floor(Math.random() * 60))
+}
+console.log('统一 TTL 分布跨度 =', Math.max(...uniform) - Math.min(...uniform), 's（同一时刻集体过期）')
+console.log('抖动 TTL 分布跨度 =', Math.max(...jittered) - Math.min(...jittered), 's（分散过期）')
 ```
 
 实测：统一 TTL 跨度为 0 秒，抖动后跨度约 45 秒。缓存预热（大促前批量灌入热点 key）本质上就是「批量写 + TTL 抖动」。
@@ -317,7 +317,7 @@ DEL demo:cache:product:1：缓存失效，下次读取会回源重建
 | 唯一 token | 随机字符串 | 标明锁是谁持有的 |
 | 安全释放 | Lua 比对 value 一致才 `DEL` | 防止误删别人的锁 |
 
-摘自 `./code/Redis 基础/src/04-lock.js`（运行：`npm run lock`）
+摘自 `./code/Redis 基础/src/lock.js`（运行：`npm run lock`）
 
 ```javascript
 const releaseScript = `
@@ -329,17 +329,17 @@ const releaseScript = `
 `
 ```
 
-摘自 `./code/Redis 基础/src/04-lock.js`（运行：`npm run lock`）
+摘自 `./code/Redis 基础/src/lock.js`（运行：`npm run lock`）
 
 ```javascript
-    const gotA = await redis.set(lockKey, tokenA, 'NX', 'PX', 30000)
-    const gotB = await redis.set(lockKey, tokenB, 'NX', 'PX', 30000)
-    console.log('客户端A 获取锁 =', gotA, '（OK，成功）')
-    console.log('客户端B 获取锁 =', gotB, '（null，未抢到）')
+const gotA = await redis.set(lockKey, tokenA, 'NX', 'PX', 30000)
+const gotB = await redis.set(lockKey, tokenB, 'NX', 'PX', 30000)
+console.log('客户端A 获取锁 =', gotA, '（OK，成功）')
+console.log('客户端B 获取锁 =', gotB, '（null，未抢到）')
 
-    console.log('\n===== 释放：Lua 比对 token 再 DEL =====')
-    const released = await redis.eval(releaseScript, 1, lockKey, tokenA)
-    console.log('A 用正确 token 释放 =', released, '（1，删除成功）')
+console.log('\n===== 释放：Lua 比对 token 再 DEL =====')
+const released = await redis.eval(releaseScript, 1, lockKey, tokenA)
+console.log('A 用正确 token 释放 =', released, '（1，删除成功）')
 ```
 
 实测输出（节选）：
@@ -360,7 +360,7 @@ A 用旧 token 释放 = 0 （0，未删除，保护了 B 的锁）
 | 固定窗口 | `INCR` 计数，第一次请求 `EXPIRE` | 最简单，但窗口切换点可能有约 2 倍突发 |
 | 滑动窗口 | ZSet 存每次请求时间戳，裁掉窗口外记录后数窗口内数量 | 平滑无临界突发，API 防刷首选 |
 
-摘自 `./code/Redis 基础/src/05-rate-limit.js`（运行：`npm run limit`）
+摘自 `./code/Redis 基础/src/rate-limit.js`（运行：`npm run limit`）
 
 ```javascript
 async function fixedWindow(key) {
@@ -376,7 +376,7 @@ async function fixedWindow(key) {
 }
 ```
 
-摘自 `./code/Redis 基础/src/05-rate-limit.js`（运行：`npm run limit`）
+摘自 `./code/Redis 基础/src/rate-limit.js`（运行：`npm run limit`）
 
 ```javascript
 async function slidingWindow(key) {

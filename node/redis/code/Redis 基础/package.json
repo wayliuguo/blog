@@ -5,11 +5,11 @@
   "main": "src/client.js",
   "scripts": {
     "init": "node src/init.js",
-    "types": "node src/01-data-types.js",
-    "expire": "node src/02-expire.js",
-    "cache": "node src/03-cache.js",
-    "lock": "node src/04-lock.js",
-    "limit": "node src/05-rate-limit.js"
+    "types": "node src/data-types.js",
+    "expire": "node src/expire.js",
+    "cache": "node src/cache.js",
+    "lock": "node src/lock.js",
+    "limit": "node src/rate-limit.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

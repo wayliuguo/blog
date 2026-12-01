@@ -8,6 +8,12 @@
 - 事务脚本改纯驱动版：`withDb(async (db, client))` 第二参拿 client，`client.startSession()`；跑完自动还原数据
 - 同批未提交的上一轮改动：PG 板块整体删除、MySQL「操作篇」改名「操作」并重排 code 目录、根 README 与规范文件更新——本轮与 MongoDB 一起一个 commit 提交
 
+## Redis 板块重构 + NestJS 操作篇（2026-12-01）
+- Redis 三篇→两篇：《Redis 基础》（Docker+`npm run init` 造数 → 五种结构 → Key/TTL → Cache Aside → 三大问题 → 分布式锁 → 限流；Pipeline/持久化/主从哨兵/Cluster/监控/BigKey/事务/全局ID 全删）+《Redis 操作》（NestJS10+TS+ioredis，端口 3002，调用链→RedisModule→RedisService→商品缓存/下单锁/ZSet 限流 Guard + curl 实测）；进阶篇删
+- 配套代码分家：`code/Redis 基础`（init + types/expire/cache/lock/limit，统一 `demo:` 前缀 + TTL 3600）与 `code/Redis 操作`（商品库用内存 Map 替身，数据来自基础篇 init）；旧 redis-demo 移除
+- 实测坑：① Docker 拉 `redis:7-alpine` 被代理拦，用本地 `redis:alpine` 镜像；② 无密码 Redis 的 `.env` 必须清空 REDIS_PASSWORD，否则 ioredis 每次打 WARN；③ ioredis TS `set(key,val,'EX',ttl,'NX')` 顺序不可写成 `'NX','EX'`；④ NestJS 需 `@nestjs/platform-express`，OrdersModule 要 import ProductsModule；⑤ lint-staged prettier 会在 commit 后残留 package-lock/tsconfig 格式改动，需补一个格式化 commit
+- 提交 d5a47f4 + fafea46 已推 gitee；按用户选择只提交了 Redis 相关，工作区里本轮之外的 MongoDB 改动未提交
+
 ## Node 板块第二轮重构（2026-11-29 完成，数据与缓存部分已被 12-01 覆盖）
 - 项目实践改为单一项目「访客预约门禁系统」：NestJS10+MySQL+Redis 单库，10 项功能（登录 RBAC 数据权限/预约/审批流/二维码核销/定时任务/Bull MQ/WebSocket/限流/微服务/上传+e2e），代码在 `node/项目实践/code/visitor-gate/`，e2e 24/24 实跑全绿
 - Express/Koa/NestJS 三套旧电商项目实践 20 篇文章 + 5 个 shop 工程已删（备份在 `.workbuddy/tmp/deleted-old-project-practice/`）
