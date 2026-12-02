@@ -64,94 +64,101 @@ export class UsersController {
 }
 ```
 
-## 容器解析原理：递归 + 单例缓存
+容器是怎么把依赖递归造出来、又为什么默认单例的，见[《IoC 与依赖注入原理》手写容器一节](/node/NestJS%20进阶/IoC%20与依赖注入原理)；本篇只关注怎么用。
 
-配套工程 `nestjs-mini` 用约 400 行手写了容器核心，`resolve` 方法就是全部秘密：
+## 注入令牌：类、字符串、Symbol
 
-> 摘自 `./code/NestJS 入门/nestjs-mini/index.ts`（在 nestjs-mini 目录下运行：`npm start`）
+构造函数按类型注入是"类令牌"——`UsersController` 直接写 `usersService: UsersService`，容器拿类名当令牌查实例。当依赖不是类（配置对象、连接实例、接口实现）时，就得用字符串/Symbol 令牌 + `@Inject` 显式声明。
+
+一条完整的令牌链路分三处：**模块里声明令牌 → 根模块传入配置 → 服务里消费**。以 `CacheModule` 为例，它把 `{ ttl }` 配置通过 `'CACHE_OPTIONS'` 令牌注进 `CacheService`。
+
+声明令牌的地方是动态模块的 `forRoot` / `forRootAsync`：
+
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/shared/cache/cache.module.ts`（运行：`npm start`）
 
 ```ts
-class Container {
-    // 单例缓存：token（类）→ 实例
-    // 这样每个 Provider 在整个应用中只有一个实例（单例模式）
-    private instances = new Map<any, any>()
-
-// …
-    resolve<T>(token: any): T {
-        // 单例检查：如果已经创建过，直接返回
-        // 这保证了整个应用中同一个 Provider 只有一个实例
-        if (this.instances.has(token)) {
-            return this.instances.get(token)
+@Module({})
+export class CacheModule {
+    // forRoot：同步配置，导入时直接把参数传进来
+    static forRoot(options: CacheModuleOptions): DynamicModule {
+        return {
+            module: CacheModule,
+            providers: [
+                {
+                    provide: 'CACHE_OPTIONS',
+                    useValue: options
+                },
+                CacheService
+            ],
+            exports: [CacheService]
         }
+    }
 
-        // 关键步骤：读取构造函数的参数类型
-        // design:paramtypes 是 TypeScript 编译时自动生成的元数据
-        // 例如 constructor(userService: UserService) 会生成 [UserService]
-        // 注意：只有被装饰器修饰的类才会生成这个元数据
-        const paramTypes: any[] = Reflect.getMetadata('design:paramtypes', token) || []
-
-        // 递归解析每个参数的依赖
-        // 比如 paramTypes = [UserService, Logger]
-        // 就会调用 resolve(UserService) 和 resolve(Logger)
-        const args = paramTypes.map(paramType => this.resolve(paramType))
-
-        // 用解析好的依赖实例化类
-        // 等价于 new token(arg1, arg2, ...)
-        const instance = new token(...args)
-
-        // 缓存为单例
-        this.instances.set(token, instance)
-
-        return instance
+    // forRootAsync：异步配置，从 ConfigService 里读（ConfigModule 是 @Global，所以这里能直接注入）
+    static forRootAsync(): DynamicModule {
+        return {
+            module: CacheModule,
+            providers: [
+                {
+                    provide: 'CACHE_OPTIONS',
+                    useFactory: (config: ConfigService) => ({
+                        ttl: config.get<number>('cache.ttl') ?? 60
+                    }),
+                    inject: [ConfigService]
+                },
+                CacheService
+            ],
+            exports: [CacheService]
+        }
     }
 }
 ```
 
-解析 `UserController` 的完整递归过程：
+同样的令牌 `'CACHE_OPTIONS'`，`forRoot` 用 `useValue` 直接挂传入的对象，`forRootAsync` 用 `useFactory` + `inject` 从 `ConfigService` 现算——**令牌是消费端唯一的契约，怎么造它对消费端透明**。
 
-```
-resolve(UserController)
-  ├─ 读 design:paramtypes → [UserService]
-  ├─ resolve(UserService)
-  │    ├─ 读 design:paramtypes → []（无依赖）
-  │    ├─ new UserService()
-  │    └─ 返回实例
-  ├─ new UserController(userServiceInstance)
-  └─ 返回实例
-```
-
-三个推论值得记住：
-
-1. **默认全单例**：实例缓存进 Map，第二次 resolve 直接命中——这就是为什么 service 里挂个内存计数器能跨请求累计。
-2. **依赖图在启动时构建**：任何依赖缺令牌、循环引用，都在启动时报错（见[总纲](/node/NestJS%20入门/总纲)启动四步）。
-3. **参数类型即注入依据**：所以 `emitDecoratorMetadata` 必须开、`reflect-metadata` 必须第一个 import。
-
-## 注入令牌：类、字符串、Symbol
-
-构造函数按类型注入是"类令牌"。当依赖不是类（配置对象、连接实例、接口实现）时，用字符串/Symbol 令牌 + `@Inject` 显式声明：
-
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/shared/cache/cache.service.ts`（运行：`npm start`）
-
-```ts
-    constructor(
-        @Inject('CACHE_OPTIONS') private readonly options: { ttl: number } // 动态模块传进来的配置
-    ) {}
-```
+根模块在 `imports` 里选一种方式传入：
 
 > 摘自 `./code/NestJS 入门/nestjs-basics/src/app.module.ts`（运行：`npm start`）
 
 ```ts
-        // useClass：Token 是字符串 'GREETING'，Nest 会 new GreetingService() 后挂到这个 Token 上
-        { provide: 'GREETING', useClass: GreetingService },
-        // useFactory：需要运行时逻辑（或异步）时用，inject 声明工厂函数的依赖
-        {
-            provide: 'DB_CONNECTION',
-            useFactory: (config: ConfigService) => ({ host: config.get('database.host') }),
-            inject: [ConfigService]
-        },
+@Module({
+    imports: [
+        ConfigModule, // @nestjs/config 包装：isGlobal，所有模块不用 imports 也能注入 ConfigService
+        CacheModule.forRoot({ ttl: 60 }), // 动态模块：把配置在导入时传进去
+        UsersModule, // 业务模块
+        OrdersModule // 业务模块，它自己 imports 了 UsersModule
+    ],
 ```
 
-三段对应关系：`provide`（令牌）→ `useValue`/`useClass`/`useFactory`（怎么造）→ 消费端 `@Inject(令牌)`（怎么拿）。字符串令牌建议统一常量化（`export const CONFIG = 'CONFIG'`）防止拼错；Symbol 天然不冲突，适合库代码。
+服务里用 `@Inject(令牌)` 取出：
+
+> 摘自 `./code/NestJS 入门/nestjs-basics/src/shared/cache/cache.service.ts`（运行：`npm start`）
+
+```ts
+@Injectable()
+export class CacheService {
+    private readonly store = new Map<string, { value: any; expireAt: number }>()
+
+    constructor(
+        @Inject('CACHE_OPTIONS') private readonly options: { ttl: number } // 动态模块传进来的配置
+    ) {}
+
+    set(key: string, value: any): void {
+        this.store.set(key, { value, expireAt: Date.now() + this.options.ttl * 1000 })
+    }
+```
+
+`options.ttl` 就是从 `app.module.ts` 传进来的 `60`。三个文件缺一个，启动就会报 `Nest can't resolve dependencies of the CacheService`。
+
+令牌的三类写法对照：
+
+| 令牌类型 | 声明 | 消费 | 适用 |
+|:---|:---|:---|:---|
+| 类 | `{ provide: GreetingService, useClass: GreetingService }`（或直接写在 `providers` 里） | `constructor(private readonly svc: GreetingService)` | 绝大多数场景，默认按类型注入 |
+| 字符串 | `{ provide: 'CACHE_OPTIONS', useValue: options }` | `@Inject('CACHE_OPTIONS') options` | 配置对象、第三方实例；建议常量化防拼错 |
+| Symbol | `{ provide: CONFIG, useValue: {...} }`（`export const CONFIG = Symbol('CONFIG')`） | `@Inject(CONFIG) config` | 天然不冲突，适合库代码，示例见[专题篇](/node/NestJS%20进阶/IoC%20与依赖注入原理) |
+
+`useClass` / `useValue` / `useFactory` 是"令牌怎么造"，和令牌类型是两件事——上面的对照表按令牌分，声明方式在两种 `forRoot` 里各演示了一种。
 
 ## 三种作用域：DEFAULT / REQUEST / TRANSIENT
 

@@ -92,6 +92,85 @@ TypeScript 装饰器(@Injectable/@Controller)
 
 > 心智模型：`@Injectable()` 告诉容器"我能当零件"，`emitDecoratorMetadata` 让容器"看得见零件的长相（类型）"。两者缺一不可，否则运行时会报"Nest can't resolve dependencies"。
 
+## 手写容器：递归解析 + 单例缓存
+
+元数据只是原料，真正把依赖造出来的是容器。配套工程 `nestjs-mini` 用约 400 行手写了容器核心，`resolve` 方法就是全部秘密：
+
+> 摘自 `../NestJS 入门/code/NestJS 入门/nestjs-mini/index.ts`（在 nestjs-mini 目录下运行：`npm start`）
+
+```typescript
+class Container {
+    // 单例缓存：token（类）→ 实例
+    // 这样每个 Provider 在整个应用中只有一个实例（单例模式）
+    private instances = new Map<any, any>()
+
+    // 手动注册（本示例中未使用，展示完整性）
+    register(token: any, instance: any) {
+        this.instances.set(token, instance)
+    }
+
+    /**
+     * 解析依赖并返回实例
+     *
+     * 原理（递归过程）：
+     * resolve(UserController)
+     *   ├─ 读取 design:paramtypes → [UserService]
+     *   ├─ resolve(UserService)
+     *   │    ├─ 读取 design:paramtypes → []（无依赖）
+     *   │    ├─ new UserService()
+     *   │    └─ 返回 UserService 实例
+     *   ├─ new UserController(userServiceInstance)
+     *   └─ 返回 UserController 实例
+     */
+    resolve<T>(token: any): T {
+        // 单例检查：如果已经创建过，直接返回
+        // 这保证了整个应用中同一个 Provider 只有一个实例
+        if (this.instances.has(token)) {
+            return this.instances.get(token)
+        }
+
+        // 关键步骤：读取构造函数的参数类型
+        // design:paramtypes 是 TypeScript 编译时自动生成的元数据
+        // 例如 constructor(userService: UserService) 会生成 [UserService]
+        // 注意：只有被装饰器修饰的类才会生成这个元数据
+        const paramTypes: any[] = Reflect.getMetadata('design:paramtypes', token) || []
+
+        // 递归解析每个参数的依赖
+        // 比如 paramTypes = [UserService, Logger]
+        // 就会调用 resolve(UserService) 和 resolve(Logger)
+        const args = paramTypes.map(paramType => this.resolve(paramType))
+
+        // 用解析好的依赖实例化类
+        // 等价于 new token(arg1, arg2, ...)
+        const instance = new token(...args)
+
+        // 缓存为单例
+        this.instances.set(token, instance)
+
+        return instance
+    }
+}
+```
+
+写成图，解析 `UserController` 的递归过程：
+
+```
+resolve(UserController)
+  ├─ 读 design:paramtypes → [UserService]
+  ├─ resolve(UserService)
+  │    ├─ 读 design:paramtypes → []（无依赖）
+  │    ├─ new UserService()
+  │    └─ 返回实例
+  ├─ new UserController(userServiceInstance)
+  └─ 返回实例
+```
+
+三个推论值得记住：
+
+1. **默认全单例**：实例缓存进 Map，第二次 resolve 直接命中——这就是为什么 service 里挂个内存计数器能跨请求累计。
+2. **依赖图在启动时构建**：任何依赖缺令牌、循环引用，都在启动时报错（见[总纲](/node/NestJS%20入门/总纲)启动四步）。
+3. **参数类型即注入依据**：所以 `emitDecoratorMetadata` 必须开、`reflect-metadata` 必须第一个 import。
+
 ## Provider Token 与四种声明方式
 
 一个 Provider 在容器里是以"Token"为键登记的。默认情况下 Token 就是类本身，但你可以显式声明，应对接口、配置值、工厂等场景：
@@ -255,16 +334,3 @@ Potential solutions:
 
 > 口诀：**要被用，先注册；要跨模块，先导出；要用别人，先导入**。三步走完还报错，再检查 `emitDecoratorMetadata` 是否开启、构造参数类型是否可解析（比如用了接口而非具体类却没给 Token）。
 
-## 配套代码
-
-本篇的可运行示例在仓库 `node/NestJS 入门/code/NestJS 入门/nestjs-mini`。
-
-| 文件 | 说明 | 对应小节 |
-| --- | --- | --- |
-| `./code/advanced-lab2/src/12-ioc-di.ts` | 手动 new 的代价、容器按类型注入、自定义 Token（`useValue`/`useFactory`/`useExisting`）、三种作用域对照、跨模块注入、真实报错复现 | 从"为什么不需要 new"说起 · IoC 与 DI 的区别 · NestJS 怎么知道要注入 UserService · Provider Token 与四种声明方式 · Provider 作用域（Scope） · DI 报错排查三步法 |
-| `../NestJS 入门/code/NestJS 入门/nestjs-mini/index.ts` | 手写 `Container`：读 `design:paramtypes` 递归注入 + 单例缓存 | NestJS 启动流程（文字图） |
-| `./code/nestjs-template/src/app.module.ts` | 真实项目里的模块图：`ConfigModule` + `TypeOrmModule.forRootAsync` + 全局 Provider | NestJS 启动流程（文字图） |
-
-运行方式见 `advanced-lab2/README.md`。
-
----
