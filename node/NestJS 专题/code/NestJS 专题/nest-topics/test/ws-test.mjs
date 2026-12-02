@@ -9,7 +9,9 @@ socket.on('connect', () => {
   console.log(`[client] 已连接 socket.id=${socket.id}`);
   socket.emit('order:subscribe', { orderId }, (ack) => {
     console.log(`[client] 订阅回执(Ack): ${JSON.stringify(ack)}`);
-    console.log('[client] 等待 order:paid 广播……（可执行 POST /orders/:id/pay）');
+    console.log(
+      '[client] 等待 order:paid 广播……（可执行 POST /orders/:id/pay）',
+    );
   });
 });
 
