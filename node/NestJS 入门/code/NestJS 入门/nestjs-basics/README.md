@@ -86,11 +86,16 @@ nestjs-basics/
 ## 怎么跑起来
 
 ```bash
-npm install     # 安装 @nestjs/* / typeorm / class-validator 等依赖
-npm start       # ts-node src/main.ts，监听 3000
-npm run build   # tsc 类型检查 + 产出 dist/
-npm run test:e2e # jest + supertest 起真实应用跑 e2e
+npm install          # 安装 @nestjs/* / @nestjs/cli / typeorm / class-validator 等依赖
+npm start            # nest start：先编译再跑 dist/main.js，监听 3000
+npm run start:dev    # nest start --watch：改代码自动重启（开发推荐）
+npm run build        # nest build：类型检查 + 产出 dist/
+npm run test:e2e     # jest + supertest 起真实应用跑 e2e
 ```
+
+脚本用的是 `nest new` 脚手架的标准命令（`start` / `start:dev` / `start:debug` / `start:prod` / `build`），
+配置在 `nest-cli.json` 与 `tsconfig.build.json`。`lifecycle` / `redis` / `scope` 是独立的 demo 入口，
+用 `ts-node` 直接跑，不走 CLI。
 
 `tsconfig.json` 必须开启 `experimentalDecorators` 与 `emitDecoratorMetadata`——后者是 DI 容器能读到
 `design:paramtypes` 的前提。
@@ -160,4 +165,4 @@ NODE_ENV=production npm start   # 读 .env.production，synchronize 自动变 fa
 | 请求处理链 | 手写 `executeRequestChain`，靠方法名探测 | Guard / Pipe / Interceptor / Filter 各自独立成类，用装饰器或 `APP_*` 注册 |
 | 路由 | `prefix + path` 拼字符串 + 正则匹配 | `RouterExplorer` 扫描元数据生成路由表 |
 | 配置 | 无（直接读 `process.env`） | `@nestjs/config` + `configuration.ts`，按命名空间取值 |
-| 运行 | `npm start` → 单个 `index.ts` | `npm start` → `ts-node src/main.ts` |
+| 运行 | `npm start` → 单个 `index.ts` | `npm start` → `nest start` |

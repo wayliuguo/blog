@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "description": "NestJS 入门配套示例 - 用真实 @nestjs/* 写一遍模块 / 提供器 / 控制器 / 请求处理链 / TypeORM",
   "scripts": {
-    "start": "ts-node src/main.ts",
-    "dev": "ts-node --watch src/main.ts",
-    "build": "tsc -p tsconfig.json",
+    "start": "nest start",
+    "start:dev": "nest start --watch",
+    "start:debug": "nest start --debug --watch",
+    "start:prod": "node dist/main",
+    "build": "nest build",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
     "lifecycle": "ts-node src/demo/lifecycle/demo-run.ts",
     "redis": "ts-node src/shared/redis/demo-run.ts",
@@ -26,6 +28,7 @@
     "typeorm": "^0.3.20"
   },
   "devDependencies": {
+    "@nestjs/cli": "^10.4.4",
     "@nestjs/testing": "^10.4.15",
     "@types/express": "^4.17.21",
     "@types/jest": "^29.5.14",
