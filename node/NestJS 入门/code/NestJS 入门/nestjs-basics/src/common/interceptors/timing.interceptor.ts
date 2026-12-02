@@ -1,17 +1,22 @@
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common'
-import { Observable } from 'rxjs'
-import { tap } from 'rxjs/operators'
+import {
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  NestInterceptor,
+} from '@nestjs/common';
+import { Observable } from 'rxjs';
+import { tap } from 'rxjs/operators';
 
 @Injectable()
 export class TimingInterceptor implements NestInterceptor {
-    intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
-        const start = Date.now()
+  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+    const start = Date.now();
 
-        return next.handle().pipe(
-            tap(() => {
-                const duration = Date.now() - start
-                console.log(`请求耗时: ${duration}ms`)
-            })
-        )
-    }
+    return next.handle().pipe(
+      tap(() => {
+        const duration = Date.now() - start;
+        console.log(`请求耗时: ${duration}ms`);
+      }),
+    );
+  }
 }

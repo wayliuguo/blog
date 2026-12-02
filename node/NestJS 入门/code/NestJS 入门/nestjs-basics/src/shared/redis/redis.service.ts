@@ -1,44 +1,97 @@
-import { Inject, Injectable } from '@nestjs/common'
-import Redis from 'ioredis'
+import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from './redis.constants';
 
-// 封装 ioredis：业务代码只依赖 RedisService，不直接摸客户端——
-// 将来换连接方式（哨兵/集群）只改这里
+const releaseScript = `
+  if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+  else
+    return 0
+  end
+`;
+
+export interface CacheResult<T> {
+  data: T | null;
+  hit: boolean;
+}
+
 @Injectable()
-export class RedisService {
-    constructor(@Inject('REDIS_CLIENT') private readonly client: Redis) {}
+export class RedisService implements OnApplicationShutdown {
+  constructor(@Inject(REDIS_CLIENT) private readonly client: Redis) {}
 
-    // 缓存写入：SET key value EX ttl —— 原子带 TTL，不用 SETEX
-    async setCache(key: string, value: unknown, ttlSeconds: number): Promise<void> {
-        await this.client.set(key, JSON.stringify(value), 'EX', ttlSeconds)
-    }
+  async ping(): Promise<string> {
+    return this.client.ping();
+  }
 
-    async getCache<T>(key: string): Promise<T | null> {
-        const raw = await this.client.get(key)
-        return raw ? (JSON.parse(raw) as T) : null
-    }
+  async get<T>(key: string): Promise<T | null> {
+    const raw = await this.client.get(key);
+    return raw === null ? null : (JSON.parse(raw) as T);
+  }
 
-    // Cache Aside 模板的读路径：先查缓存，miss 返回 null 让调用方回源数据库
-    async getOrLoad<T>(key: string, ttlSeconds: number, loader: () => Promise<T>): Promise<T> {
-        const hit = await this.getCache<T>(key)
-        if (hit !== null) return hit
-        const fresh = await loader()
-        await this.setCache(key, fresh, ttlSeconds)
-        return fresh
-    }
+  async set<T>(key: string, value: T, ttl = 60): Promise<void> {
+    await this.client.set(key, JSON.stringify(value), 'EX', ttl);
+  }
 
-    // 固定窗口限流：INCR 计数 + 首次设置过期，原子且不依赖时钟
-    async hitRateLimit(key: string, windowSec: number, max: number): Promise<{ allowed: boolean; current: number }> {
-        const current = await this.client.incr(key)
-        if (current === 1) await this.client.expire(key, windowSec)
-        return { allowed: current <= max, current }
-    }
+  async del(...keys: string[]): Promise<void> {
+    if (keys.length) await this.client.del(...keys);
+  }
 
-    async del(key: string): Promise<void> {
-        await this.client.del(key)
-    }
+  async delByPrefix(prefix: string): Promise<void> {
+    const keys = await this.client.keys(
+      `${this.client.options.keyPrefix || ''}${prefix}*`,
+    );
+    const stripped = keys.map((key) =>
+      key.slice((this.client.options.keyPrefix || '').length),
+    );
+    if (stripped.length) await this.client.del(...stripped);
+  }
 
-    // 应用关闭时归还连接（配合 onApplicationShutdown）
-    async close(): Promise<void> {
-        await this.client.quit()
-    }
+  async getOrLoad<T>(
+    key: string,
+    ttl: number,
+    loader: () => Promise<T | null>,
+  ): Promise<CacheResult<T>> {
+    const cached = await this.get<T>(key);
+    if (cached !== null) return { data: cached, hit: true };
+    const data = await loader();
+    if (data !== null) await this.set(key, data, ttl);
+    return { data, hit: false };
+  }
+
+  async lock(key: string, ttl = 10): Promise<string | null> {
+    const token = randomUUID();
+    const ok = await this.client.set(`lock:${key}`, token, 'EX', ttl, 'NX');
+    return ok === 'OK' ? token : null;
+  }
+
+  async unlock(key: string, token: string): Promise<boolean> {
+    const result = await this.client.eval(
+      releaseScript,
+      1,
+      `lock:${key}`,
+      token,
+    );
+    return Number(result) === 1;
+  }
+
+  async slidingWindow(
+    key: string,
+    limit: number,
+    windowSeconds: number,
+  ): Promise<boolean> {
+    const now = Date.now();
+    const zkey = `limit:${key}`;
+    const member = `${now}-${randomUUID()}`;
+    await this.client.zadd(zkey, now, member);
+    await this.client.zremrangebyscore(zkey, 0, now - windowSeconds * 1000);
+    await this.client.expire(zkey, windowSeconds);
+    if ((await this.client.zcard(zkey)) <= limit) return true;
+    await this.client.zrem(zkey, member);
+    return false;
+  }
+
+  onApplicationShutdown(): void {
+    this.client.quit().catch(() => undefined);
+  }
 }

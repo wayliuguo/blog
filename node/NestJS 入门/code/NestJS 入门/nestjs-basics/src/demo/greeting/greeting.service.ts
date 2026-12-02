@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class GreetingService {
-    hello(name: string): string {
-        return `Hello, ${name}!`
-    }
+  hello(name: string): string {
+    return `Hello, ${name}!`;
+  }
 }

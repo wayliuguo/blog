@@ -1,40 +1,44 @@
-import { DynamicModule, Module } from '@nestjs/common'
-import Redis from 'ioredis'
-import { RedisService } from './redis.service'
+import { DynamicModule, Global, Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import Redis, { RedisOptions } from 'ioredis';
+import { ConfigModule } from '../../config/config.module';
+import { REDIS_CLIENT } from './redis.constants';
+import { RedisService } from './redis.service';
 
-export interface RedisModuleOptions {
-    host: string
-    port: number
-    password?: string
-}
-
-// Redis 动态模块：forRoot 传连接参数，容器里拿到的是同一个 ioredis 客户端单例
+// 真实 Redis 连接：工厂提供器建单例客户端，全局可注入
+@Global()
 @Module({})
 export class RedisModule {
-    static forRoot(options: RedisModuleOptions): DynamicModule {
-        return {
-            module: RedisModule,
-            providers: [
-                {
-                    provide: 'REDIS_OPTIONS',
-                    useValue: options
-                },
-                {
-                    provide: 'REDIS_CLIENT',
-                    // useFactory 建连接：连接池/客户端这类"有副作用的资源"都走工厂提供器
-                    useFactory: () =>
-                        new Redis({
-                            host: options.host,
-                            port: options.port,
-                            password: options.password,
-                            lazyConnect: false,
-                            maxRetriesPerRequest: 2
-                        }),
-                    inject: []
-                },
-                RedisService
-            ],
-            exports: [RedisService]
-        }
-    }
+  static forRoot(): DynamicModule {
+    return {
+      module: RedisModule,
+      imports: [ConfigModule],
+      providers: [
+        {
+          provide: REDIS_CLIENT,
+          inject: [ConfigService],
+          useFactory: (config: ConfigService): Redis => {
+            const options: RedisOptions = {
+              host: config.get<string>('redis.host'),
+              port: config.get<number>('redis.port'),
+              db: config.get<number>('redis.db'),
+              keyPrefix: config.get<string>('redis.keyPrefix') || 'demo:',
+              maxRetriesPerRequest: 2,
+              retryStrategy: (times) => Math.min(times * 200, 2000),
+            };
+            const password = config.get<string>('redis.password');
+            if (password) options.password = password;
+            const client = new Redis(options);
+            client.on('connect', () => console.log('[redis] 已连接'));
+            client.on('error', (err) =>
+              console.error('[redis] 出错：', err.message),
+            );
+            return client;
+          },
+        },
+        RedisService,
+      ],
+      exports: [REDIS_CLIENT, RedisService],
+    };
+  }
 }
