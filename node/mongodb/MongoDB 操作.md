@@ -340,4 +340,4 @@ curl -s http://127.0.0.1:3001/orders/report/monthly
 | 事务每步带 `{ session }` | 漏传的语句不在事务里，回滚不覆盖它 | 下单事务 |
 | 索引声明在 Schema、`syncIndexes` 同步 | 索引是 schema 的一部分，跟着代码走 | Schema |
 
-NestJS 里这一切的集成姿势（`MongooseModule`、注入 Model）见《NestJS 入门 · 数据库与缓存集成》；驱动层的 CRUD/索引/事务见[《MongoDB 基础》](./MongoDB%20基础)。
+驱动层的 CRUD/索引/事务见[《MongoDB 基础》](./MongoDB%20基础)。

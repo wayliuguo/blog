@@ -81,27 +81,44 @@ export default [
                         text: '基础知识',
                         collapsed: false,
                         items: [
-                            { text: '总纲与运行过程', link: '/node/NestJS 入门/总纲' },
-                            { text: '装饰器体系', link: '/node/NestJS 入门/装饰器体系' },
-                            { text: '模块与提供器', link: '/node/NestJS 入门/模块与提供器' },
-                            { text: 'IoC 与依赖注入', link: '/node/NestJS 入门/IOC 与依赖注入' },
-                            { text: '请求处理链', link: '/node/NestJS 入门/请求处理链' },
-                            { text: '数据校验与转换', link: '/node/NestJS 入门/数据校验与转换' },
-                            { text: '统一响应与异常体系', link: '/node/NestJS 入门/统一响应与异常体系' },
-                            { text: '配置与生命周期', link: '/node/NestJS 入门/配置与生命周期' },
-                            { text: '数据库与缓存集成', link: '/node/NestJS 入门/数据库与缓存集成' }
+                            { text: '总纲与运行过程', link: '/node/NestJS%20基础知识/总纲' },
+                            { text: '装饰器体系', link: '/node/NestJS%20基础知识/装饰器体系' },
+                            { text: '模块与提供器', link: '/node/NestJS%20基础知识/模块与提供器' },
+                            { text: 'IoC 与依赖注入', link: '/node/NestJS%20基础知识/IOC 与依赖注入' },
+                            { text: '请求处理链', link: '/node/NestJS%20基础知识/请求处理链' },
+                            { text: '数据校验与转换', link: '/node/NestJS%20基础知识/数据校验与转换' },
+                            { text: '统一响应与异常体系', link: '/node/NestJS%20基础知识/统一响应与异常体系' },
+                            { text: '配置与生命周期', link: '/node/NestJS%20基础知识/配置与生命周期' }
                         ]
                     },
                     {
-                        text: '专题与原理',
-                        collapsed: true,
+                        text: '专题',
+                        collapsed: false,
                         items: [
+                            { text: '总纲：一个订单域串起十二个主题', link: '/node/NestJS%20专题/总纲' },
+                            { text: '数据库集成：TypeORM 连接、迁移与事务', link: '/node/NestJS%20专题/数据库集成' },
+                            { text: 'Redis 集成与使用', link: '/node/NestJS%20专题/Redis%20集成与使用' },
+                            { text: '缓存模块：cache-manager', link: '/node/NestJS%20专题/缓存模块' },
+                            { text: '接口限流：ThrottlerGuard', link: '/node/NestJS%20专题/接口限流' },
+                            { text: 'WebSocket 网关', link: '/node/NestJS%20专题/WebSocket%20网关' },
+                            { text: '微服务：混合应用与 TCP', link: '/node/NestJS%20专题/微服务' },
+                            { text: 'gRPC：proto 契约与强类型调用', link: '/node/NestJS%20专题/gRPC' },
+                            { text: 'RabbitMQ：事件广播与消费', link: '/node/NestJS%20专题/RabbitMQ' },
+                            { text: '消息队列：BullMQ 发货任务', link: '/node/NestJS%20专题/消息队列：BullMQ' },
+                            { text: '任务调度：@nestjs/schedule', link: '/node/NestJS%20专题/任务调度' },
+                            { text: '安全加固：helmet 与 CORS', link: '/node/NestJS%20专题/安全加固' },
                             {
                                 text: '认证进阶：双 Token 与多设备会话',
-                                link: '/node/NestJS 进阶/认证进阶-双Token与多设备会话'
-                            },
-                            { text: 'IoC 与依赖注入原理', link: '/node/NestJS 进阶/IoC 与依赖注入原理' },
-                            { text: 'NestJS 源码分析', link: '/node/NestJS 进阶/NestJS 源码分析' }
+                                link: '/node/NestJS%20专题/认证进阶：双 Token 与多设备会话'
+                            }
+                        ]
+                    },
+                    {
+                        text: '原理',
+                        collapsed: false,
+                        items: [
+                            { text: 'IoC 与依赖注入原理', link: '/node/NestJS%20原理/IoC%20与依赖注入原理' },
+                            { text: 'NestJS 源码分析', link: '/node/NestJS%20原理/NestJS%20源码分析' }
                         ]
                     }
                 ]

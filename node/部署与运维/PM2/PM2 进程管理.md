@@ -4,7 +4,7 @@
 
 `node dist/main.js` 能跑，但那是"前台裸跑"：终端一关进程就死、崩溃没人管、日志无处可查。生产环境需要的是一个"管家"——**PM2**。
 
-本篇所有命令都在配套工程 `collab-server` 上真跑过（`node/NestJS 进阶/code/collab-server`，Windows fork 模式）。
+本篇所有命令都在配套工程 `nest-topics` 上真跑过（`node/NestJS 专题/code/NestJS 专题/nest-topics`，Windows fork 模式）。
 
 渐进四步：
 
@@ -85,7 +85,7 @@ HTTP 3100: OPEN（PM2 已拉起新进程）
 0|collab-s | 2026-11-29T10:13:53: {"ts":"2026-11-29T02:13:53.913Z","level":"info","ctx":"StatsTask","msg":"统计广播完成：在线 0 人 / 30 个房间"}
 ```
 
-应用输出的是结构化 JSON（见[协作平台 08 日志体系](../../NestJS%20进阶/协作平台%2008%20日志体系)），PM2 只负责捕获与落盘——**应用管格式，PM2 管收集**。
+应用输出的是结构化 JSON，PM2 只负责捕获与落盘——**应用管格式，PM2 管收集**。
 
 ---
 
