@@ -3,6 +3,7 @@ syntax = "proto3";
 package inventory;
 
 // 商品库存查询：HTTP 层经 gRPC 客户端调用本进程的 gRPC 服务端（混合应用自调自）
+// 注意：proto-loader 默认把字段转成驼峰，TS 侧收发是 productId / product_id 的驼峰形式
 service InventoryService {
   rpc GetStock (GetStockRequest) returns (GetStockResponse);
 }

@@ -16,9 +16,10 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { OrdersService } from './orders.service';
 
 // 对应 inventory.proto 里 service InventoryService 的客户端类型
+// 字段一律驼峰：proto-loader 会把 proto 的 snake_case 转成 camelCase
 interface InventoryGrpcService {
-  getStock(data: { product_id: number }): Observable<{
-    product_id: number;
+  getStock(data: { productId: number }): Observable<{
+    productId: number;
     name: string;
     stock: number;
   }>;
@@ -53,7 +54,7 @@ export class OrdersController {
     // gRPC 演示：HTTP 层经 gRPC 客户端调用 GetStock（gRPC 只能用 ClientGrpc，不支持 send）
     const svc =
       this.inventoryClient.getService<InventoryGrpcService>('InventoryService');
-    return svc.getStock({ product_id: productId });
+    return svc.getStock({ productId });
   }
 
   @Get(':id')

@@ -7,6 +7,8 @@ import { Product } from '../products/entities/product.entity';
 
 // gRPC 服务端：由 main.ts 里 connectMicroservice(GRPC) 挂载，监听 50051
 // 方法名对应 inventory.proto 里的 rpc GetStock
+// 坑：proto-loader 默认把字段名转成驼峰——proto 里写 snake_case，
+// TS 侧收发的字段一律是 camelCase（productId），照抄 proto 的 product_id 拿到 undefined
 @Controller()
 export class InventoryController {
   constructor(
@@ -14,13 +16,13 @@ export class InventoryController {
   ) {}
 
   @GrpcMethod('InventoryService', 'GetStock')
-  async getStock(data: { product_id: number }): Promise<{
-    product_id: number;
+  async getStock(data: { productId: number }): Promise<{
+    productId: number;
     name: string;
     stock: number;
   }> {
-    const product = await this.products.findOneBy({ id: data.product_id });
-    if (!product) throw new NotFoundException(`商品 ${data.product_id} 不存在`);
-    return { product_id: product.id, name: product.name, stock: product.stock };
+    const product = await this.products.findOneBy({ id: data.productId });
+    if (!product) throw new NotFoundException(`商品 ${data.productId} 不存在`);
+    return { productId: product.id, name: product.name, stock: product.stock };
   }
 }
