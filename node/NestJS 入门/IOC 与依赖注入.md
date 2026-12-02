@@ -6,26 +6,26 @@ IoC（控制反转）是 NestJS 的地基：**对象的创建和依赖组装交�
 
 `manual-wiring.ts` 演示了没有 IoC 时的写法：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/di/manual-wiring.ts`（反面示例，随项目一起编译，不接入 AppModule）
+> 摘自 `./code/NestJS 基础知识/nest-basics/src/demo/di/manual-wiring.ts`（反面示例，随项目一起编译，不接入 AppModule）
 
 ```ts
-import { Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common';
 
 // 本文件演示"没有 IoC"时的写法：自己 new、自己组装依赖链。
 // 依赖越深，这种写法的耦合就越重（改构造方式要改所有调用点、单测无法替换 Mock）。
 
 class UserService {
-    findAll() {
-        return [{ id: 1, name: '张三' }]
-    }
+  findAll() {
+    return [{ id: 1, name: '张三' }];
+  }
 }
 
 class UserController {
-    private userService = new UserService() // 手动创建
+  private userService = new UserService(); // 手动创建
 
-    getUsers() {
-        return this.userService.findAll()
-    }
+  getUsers() {
+    return this.userService.findAll();
+  }
 }
 ```
 
@@ -39,16 +39,16 @@ DI 的做法是反转：类只声明"我需要 `UserService`"（构造函数参�
 
 ## @Injectable 与构造函数注入
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/greeting/greeting.service.ts`（运行：`npm start`）
+> 摘自 `./code/NestJS 基础知识/nest-basics/src/demo/greeting/greeting.service.ts`（运行：`npm start`）
 
 ```ts
-import { Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class GreetingService {
-    hello(name: string): string {
-        return `Hello, ${name}!`
-    }
+  hello(name: string): string {
+    return `Hello, ${name}!`;
+  }
 }
 ```
 
@@ -64,7 +64,7 @@ export class UsersController {
 }
 ```
 
-容器是怎么把依赖递归造出来、又为什么默认单例的，见[《IoC 与依赖注入原理》手写容器一节](/node/NestJS%20进阶/IoC%20与依赖注入原理)；本篇只关注怎么用。
+容器是怎么把依赖递归造出来、又为什么默认单例的，见[《IoC 与依赖注入原理》手写容器一节](/node/NestJS%20原理/IoC%20与依赖注入原理)；本篇只关注怎么用。
 
 ## 注入令牌：类、字符串、Symbol
 
@@ -74,43 +74,43 @@ export class UsersController {
 
 声明令牌的地方是动态模块的 `forRoot` / `forRootAsync`：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/shared/cache/cache.module.ts`（运行：`npm start`）
+> 摘自 `./code/NestJS 基础知识/nest-basics/src/shared/cache/cache.module.ts`（运行：`npm start`）
 
 ```ts
 @Module({})
 export class CacheModule {
-    // forRoot：同步配置，导入时直接把参数传进来
-    static forRoot(options: CacheModuleOptions): DynamicModule {
-        return {
-            module: CacheModule,
-            providers: [
-                {
-                    provide: 'CACHE_OPTIONS',
-                    useValue: options
-                },
-                CacheService
-            ],
-            exports: [CacheService]
-        }
-    }
+  // forRoot：同步配置，导入时直接把参数传进来
+  static forRoot(options: CacheModuleOptions): DynamicModule {
+    return {
+      module: CacheModule,
+      providers: [
+        {
+          provide: 'CACHE_OPTIONS',
+          useValue: options,
+        },
+        CacheService,
+      ],
+      exports: [CacheService],
+    };
+  }
 
-    // forRootAsync：异步配置，从 ConfigService 里读（ConfigModule 是 @Global，所以这里能直接注入）
-    static forRootAsync(): DynamicModule {
-        return {
-            module: CacheModule,
-            providers: [
-                {
-                    provide: 'CACHE_OPTIONS',
-                    useFactory: (config: ConfigService) => ({
-                        ttl: config.get<number>('cache.ttl') ?? 60
-                    }),
-                    inject: [ConfigService]
-                },
-                CacheService
-            ],
-            exports: [CacheService]
-        }
-    }
+  // forRootAsync：异步配置，从 ConfigService 里读（ConfigModule 是 @Global，所以这里能直接注入）
+  static forRootAsync(): DynamicModule {
+    return {
+      module: CacheModule,
+      providers: [
+        {
+          provide: 'CACHE_OPTIONS',
+          useFactory: (config: ConfigService) => ({
+            ttl: config.get<number>('cache.ttl') ?? 60,
+          }),
+          inject: [ConfigService],
+        },
+        CacheService,
+      ],
+      exports: [CacheService],
+    };
+  }
 }
 ```
 
@@ -118,34 +118,42 @@ export class CacheModule {
 
 根模块在 `imports` 里选一种方式传入：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/app.module.ts`（运行：`npm start`）
+> 摘自 `./code/NestJS 基础知识/nest-basics/src/app.module.ts`（运行：`npm start`）
 
 ```ts
 @Module({
-    imports: [
-        ConfigModule, // @nestjs/config 包装：isGlobal，所有模块不用 imports 也能注入 ConfigService
-        CacheModule.forRoot({ ttl: 60 }), // 动态模块：把配置在导入时传进去
-        UsersModule, // 业务模块
-        OrdersModule // 业务模块，它自己 imports 了 UsersModule
-    ],
+  imports: [
+    ConfigModule,
+    CacheModule.forRoot({ ttl: 60 }), // 教学用内存动态模块（真实缓存见专题的 Redis 集成）
+    UsersModule,
+    OrdersModule, // 业务模块，它自己 imports 了 UsersModule
+  ],
 ```
 
 服务里用 `@Inject(令牌)` 取出：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/shared/cache/cache.service.ts`（运行：`npm start`）
+> 摘自 `./code/NestJS 基础知识/nest-basics/src/shared/cache/cache.service.ts`（运行：`npm start`）
 
 ```ts
+import { Inject, Injectable } from '@nestjs/common';
+
 @Injectable()
 export class CacheService {
-    private readonly store = new Map<string, { value: any; expireAt: number }>()
+  private readonly store = new Map<
+    string,
+    { value: unknown; expireAt: number }
+  >();
 
-    constructor(
-        @Inject('CACHE_OPTIONS') private readonly options: { ttl: number } // 动态模块传进来的配置
-    ) {}
+  constructor(
+    @Inject('CACHE_OPTIONS') private readonly options: { ttl: number }, // 动态模块传进来的配置
+  ) {}
 
-    set(key: string, value: any): void {
-        this.store.set(key, { value, expireAt: Date.now() + this.options.ttl * 1000 })
-    }
+  set(key: string, value: unknown): void {
+    this.store.set(key, {
+      value,
+      expireAt: Date.now() + this.options.ttl * 1000,
+    });
+  }
 ```
 
 `options.ttl` 就是从 `app.module.ts` 传进来的 `60`。三个文件缺一个，启动就会报 `Nest can't resolve dependencies of the CacheService`。
@@ -156,7 +164,7 @@ export class CacheService {
 |:---|:---|:---|:---|
 | 类 | `{ provide: GreetingService, useClass: GreetingService }`（或直接写在 `providers` 里） | `constructor(private readonly svc: GreetingService)` | 绝大多数场景，默认按类型注入 |
 | 字符串 | `{ provide: 'CACHE_OPTIONS', useValue: options }` | `@Inject('CACHE_OPTIONS') options` | 配置对象、第三方实例；建议常量化防拼错 |
-| Symbol | `{ provide: CONFIG, useValue: {...} }`（`export const CONFIG = Symbol('CONFIG')`） | `@Inject(CONFIG) config` | 天然不冲突，适合库代码，示例见[专题篇](/node/NestJS%20进阶/IoC%20与依赖注入原理) |
+| Symbol | `{ provide: CONFIG, useValue: {...} }`（`export const CONFIG = Symbol('CONFIG')`） | `@Inject(CONFIG) config` | 天然不冲突，适合库代码，示例见[专题篇](/node/NestJS%20原理/IoC%20与依赖注入原理) |
 
 `useClass` / `useValue` / `useFactory` 是"令牌怎么造"，和令牌类型是两件事——上面的对照表按令牌分，声明方式在两种 `forRoot` 里各演示了一种。
 
@@ -164,7 +172,7 @@ export class CacheService {
 
 默认全单例不总是对的——想在每个请求里拿到"当前请求"上下文（请求 ID、当前用户），就需要别的生命周期。配套工程 `scope-and-circular.ts` 用实例编号实验把三种作用域跑给你看：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/di/scope-and-circular.ts`（运行：`npm run scope`）
+> 摘自 `./code/NestJS 基础知识/nest-basics/src/demo/di/scope-and-circular.ts`（运行：`npm run scope`）
 
 ```ts
 // DEFAULT（默认）：单例模式，整个应用共享一个实例
@@ -174,7 +182,7 @@ export class SingletonService {}
 // REQUEST：每个请求创建一个新实例
 @Injectable({ scope: Scope.REQUEST })
 export class RequestScopedService {
-    constructor(@Inject(REQUEST) private request: Request) {}
+  constructor(@Inject(REQUEST) private request: Request) {}
 }
 
 // TRANSIENT：每次注入都创建一个新实例
@@ -212,31 +220,31 @@ GET /cascade → {"controller":16,"reportService":17,...}   第 2 次 —— rep
 
 A 依赖 B、B 又依赖 A（如 UserService 查订单、OrderService 查用户），容器按拓扑序实例化会卡死。解法是双方都用 `forwardRef` 声明"这个依赖稍后再解析"：
 
-> 摘自 `./code/NestJS 入门/nestjs-basics/src/demo/di/scope-and-circular.ts`（运行：`npm run scope`）
+> 摘自 `./code/NestJS 基础知识/nest-basics/src/demo/di/scope-and-circular.ts`（运行：`npm run scope`）
 
 ```ts
 @Injectable()
 export class UserService implements IUser {
-    constructor(
-        @Inject(forwardRef(() => OrderService))
-        private readonly orderService: IOrder
-    ) {}
+  constructor(
+    @Inject(forwardRef(() => OrderService))
+    private readonly orderService: IOrder,
+  ) {}
 
-    get peer(): IOrder {
-        return this.orderService
-    }
+  get peer(): IOrder {
+    return this.orderService;
+  }
 }
 
 @Injectable()
 export class OrderService implements IOrder {
-    constructor(
-        @Inject(forwardRef(() => UserService))
-        private readonly userService: IUser
-    ) {}
+  constructor(
+    @Inject(forwardRef(() => UserService))
+    private readonly userService: IUser,
+  ) {}
 
-    get peer(): IUser {
-        return this.userService
-    }
+  get peer(): IUser {
+    return this.userService;
+  }
 }
 ```
 
