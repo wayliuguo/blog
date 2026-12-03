@@ -1,12 +1,10 @@
-import { Global, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
 
 // TypeORM 连接唯一出口：autoLoadEntities 让 forFeature 注册的实体自动挂上来，
 // migrationsRun 让启动时自动跑迁移（表结构永不用 synchronize）
-// @Global：DB_SOURCE / DataSource 在任何模块都能直接注入，业务模块不用逐个 import
-@Global()
+// TypeOrmCoreModule 自带 @Global：forRootAsync 之后 DataSource 在任何模块都能直接注入
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
@@ -22,18 +20,11 @@ import { DataSource } from 'typeorm';
         autoLoadEntities: true,
         synchronize: false,
         migrationsRun: true,
+        logging: config.get('database.logging'), // SQL 日志开关（.env 的 DB_LOGGING）
+        maxQueryExecutionTime: config.get('database.maxQueryExecutionTime'),
         extra: { allowPublicKeyRetrieval: true },
       }),
     }),
   ],
-  providers: [
-    // 把 DataSource 暴露出来供演示事务时直接取用
-    {
-      provide: 'DB_SOURCE',
-      useFactory: (dataSource: DataSource) => dataSource,
-      inject: [DataSource],
-    },
-  ],
-  exports: ['DB_SOURCE'],
 })
 export class DatabaseModule {}

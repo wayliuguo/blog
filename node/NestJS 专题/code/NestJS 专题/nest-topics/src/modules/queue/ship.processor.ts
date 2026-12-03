@@ -1,13 +1,16 @@
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
-import { Inject } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
 import { Job } from 'bullmq';
-import { DataSource } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Order } from '../orders/entities/order.entity';
 
 // 发货队列的消费者：任务到来时把订单状态 1（已支付）→ 2（已发货）
 @Processor('order-ship')
 export class ShipProcessor extends WorkerHost {
-  constructor(@Inject('DB_SOURCE') private readonly dataSource: DataSource) {
+  constructor(
+    @InjectRepository(Order)
+    private readonly ordersRepo: Repository<Order>,
+  ) {
     super();
   }
 
@@ -18,8 +21,7 @@ export class ShipProcessor extends WorkerHost {
         job.attemptsMade + 1
       } 次）`,
     );
-    const repo = this.dataSource.getRepository(Order);
-    const order = await repo.findOneBy({ id: orderId });
+    const order = await this.ordersRepo.findOneBy({ id: orderId });
     if (!order) throw new Error(`订单 ${orderId} 不存在`);
     if (order.status !== 1) {
       throw new Error(
@@ -27,7 +29,7 @@ export class ShipProcessor extends WorkerHost {
       );
     }
     order.status = 2;
-    await repo.save(order);
+    await this.ordersRepo.save(order);
     return { orderId, shippedAt: new Date().toISOString() };
   }
 

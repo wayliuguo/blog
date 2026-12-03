@@ -95,8 +95,8 @@ export default [
                         text: '专题',
                         collapsed: false,
                         items: [
-                            { text: '总纲：一个订单域串起十二个主题', link: '/node/NestJS%20专题/总纲' },
-                            { text: '数据库集成：TypeORM 连接、迁移与事务', link: '/node/NestJS%20专题/数据库集成' },
+                            { text: '总纲', link: '/node/NestJS%20专题/总纲' },
+                            { text: '数据库集成', link: '/node/NestJS%20专题/数据库集成' },
                             { text: 'Redis 集成与使用', link: '/node/NestJS%20专题/Redis%20集成与使用' },
                             { text: '缓存模块：cache-manager', link: '/node/NestJS%20专题/缓存模块' },
                             { text: '接口限流：ThrottlerGuard', link: '/node/NestJS%20专题/接口限流' },

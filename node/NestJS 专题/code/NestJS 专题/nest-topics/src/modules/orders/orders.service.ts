@@ -7,7 +7,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
-import { DataSource } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { firstValueFrom } from 'rxjs';
 import { RedisService } from '../redis/redis.service';
 import { QueueService } from '../queue/queue.service';
@@ -21,7 +22,11 @@ export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
 
   constructor(
-    @Inject('DB_SOURCE') private readonly dataSource: DataSource,
+    // 常规读写走 forFeature 注入的 Repository
+    @InjectRepository(Order)
+    private readonly ordersRepo: Repository<Order>,
+    // 事务直接注入 DataSource（TypeOrmCoreModule 自带 @Global，无需自定义令牌）
+    private readonly dataSource: DataSource,
     private readonly redis: RedisService,
     private readonly queue: QueueService,
     private readonly gateway: OrdersGateway,
@@ -35,7 +40,7 @@ export class OrdersService {
     if (cached) {
       return { order: JSON.parse(cached) as Order, cacheHit: true };
     }
-    const order = await this.dataSource.getRepository(Order).findOneBy({ id });
+    const order = await this.ordersRepo.findOneBy({ id });
     if (!order) throw new NotFoundException(`订单 ${id} 不存在`);
     await this.redis.client.set(cacheKey, JSON.stringify(order), 'EX', 60);
     return { order, cacheHit: false };
@@ -88,10 +93,66 @@ export class OrdersService {
     }
   }
 
+  // 写法二：QueryRunner 手动事务——与 create() 完全同一套业务逻辑，
+  // 事务生命周期（connect / startTransaction / commit / rollback / release）全部手动接管
+  async createWithQueryRunner(dto: CreateOrderDto) {
+    const lockKey = `topics:lock:order:${dto.productId}`;
+    const token = `${Date.now()}-${Math.random()}`;
+
+    const locked = await this.redis.client.set(lockKey, token, 'EX', 10, 'NX');
+    if (!locked)
+      throw new HttpException('当前商品下单人数过多，请稍后再试', 423);
+
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect(); // 从连接池借一条独立连接
+    await queryRunner.startTransaction(); // 默认隔离级别，可传 'SERIALIZABLE' 等
+
+    try {
+      // 与写法一同一套业务：悲观锁锁行读商品 → 扣库存 → 建订单
+      // queryRunner.manager 与回调式的事务 manager 等价，都绑定当前事务
+      const product = await queryRunner.manager.findOne(Product, {
+        where: { id: dto.productId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!product) {
+        throw new NotFoundException(`商品 ${dto.productId} 不存在`);
+      }
+      if (product.stock < dto.quantity) {
+        throw new HttpException(
+          `库存不足：剩余 ${product.stock} 件`,
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      product.stock -= dto.quantity;
+      await queryRunner.manager.save(product);
+
+      const order = new Order();
+      order.userName = dto.userName;
+      order.productId = dto.productId;
+      order.quantity = dto.quantity;
+      order.amount = (Number(product.price) * dto.quantity).toFixed(2);
+      await queryRunner.manager.save(order);
+
+      await queryRunner.commitTransaction();
+      this.logger.log(
+        `[QueryRunner] 订单 ${order.id} 创建：${dto.userName} x${dto.quantity} = ¥${order.amount}`,
+      );
+      return order;
+    } catch (err) {
+      await queryRunner.rollbackTransaction(); // 任何一步失败都要手动回滚
+      throw err;
+    } finally {
+      await queryRunner.release(); // 归还连接，无论成败，漏了会泄漏连接
+      // Lua 原子释放：只删自己持有的锁
+      const releaseScript = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
+      await this.redis.client.eval(releaseScript, 1, lockKey, token);
+    }
+  }
+
   // 支付：更新状态 → 广播 WS → 发 RMQ 事件（通知中心消费）→ 失效缓存
   async pay(id: number) {
-    const repo = this.dataSource.getRepository(Order);
-    const order = await repo.findOneBy({ id });
+    const order = await this.ordersRepo.findOneBy({ id });
     if (!order) throw new NotFoundException(`订单 ${id} 不存在`);
     if (order.status !== 0)
       throw new HttpException(
@@ -101,7 +162,7 @@ export class OrdersService {
 
     order.status = 1;
     order.paidAt = new Date();
-    await repo.save(order);
+    await this.ordersRepo.save(order);
 
     // WebSocket 房间广播：订阅了该订单的客户端实时收到
     this.gateway.broadcastOrderPaid(order);
@@ -121,7 +182,7 @@ export class OrdersService {
 
   // 发货：投递 BullMQ 任务（支持延迟），队列处理器里改状态
   async ship(id: number, delayMs = 0) {
-    const order = await this.dataSource.getRepository(Order).findOneBy({ id });
+    const order = await this.ordersRepo.findOneBy({ id });
     if (!order) throw new NotFoundException(`订单 ${id} 不存在`);
     if (order.status !== 1)
       throw new HttpException(
@@ -138,8 +199,7 @@ export class OrdersService {
   }
 
   async closeStaleOrders(): Promise<number> {
-    const result = await this.dataSource
-      .getRepository(Order)
+    const result = await this.ordersRepo
       .createQueryBuilder()
       .update(Order)
       .set({ status: 3 })
@@ -149,8 +209,6 @@ export class OrdersService {
   }
 
   async list(): Promise<Order[]> {
-    return this.dataSource
-      .getRepository(Order)
-      .find({ order: { id: 'DESC' }, take: 20 });
+    return this.ordersRepo.find({ order: { id: 'DESC' }, take: 20 });
   }
 }

@@ -12,6 +12,8 @@ export default () => ({
     database: process.env.DB_NAME ?? 'nest_topics',
     synchronize: false, // 表结构一律走迁移，开发也不自动改表
     migrationsRun: true, // 启动时自动执行未运行的迁移
+    logging: (process.env.DB_LOGGING ?? 'true') === 'true', // SQL 日志：开发开、生产 .env 置 false
+    maxQueryExecutionTime: Number(process.env.DB_SLOW_MS ?? 1000), // 超过 1s 的查询额外告警
   },
   redis: {
     host: process.env.REDIS_HOST ?? '127.0.0.1',

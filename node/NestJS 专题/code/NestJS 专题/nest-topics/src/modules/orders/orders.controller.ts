@@ -38,6 +38,12 @@ export class OrdersController {
     return this.ordersService.create(dto);
   }
 
+  // 写法二演示：与 POST /orders 同一套业务，事务用 QueryRunner 手动接管
+  @Post('queryrunner')
+  createWithQueryRunner(@Body() dto: CreateOrderDto) {
+    return this.ordersService.createWithQueryRunner(dto);
+  }
+
   @Get()
   list() {
     return this.ordersService.list();

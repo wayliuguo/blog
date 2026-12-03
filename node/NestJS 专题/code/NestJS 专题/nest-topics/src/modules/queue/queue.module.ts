@@ -1,6 +1,8 @@
 import { BullModule, getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Order } from '../orders/entities/order.entity';
 import { ShipProcessor } from './ship.processor';
 import { QueueService } from './queue.service';
 
@@ -18,6 +20,7 @@ import { QueueService } from './queue.service';
       }),
     }),
     BullModule.registerQueue({ name: 'order-ship' }),
+    TypeOrmModule.forFeature([Order]),
   ],
   providers: [
     ShipProcessor,

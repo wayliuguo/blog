@@ -10,6 +10,8 @@ RabbitMQ 解决「服务间解耦」，BullMQ 解决「任务异步化」——�
 import { BullModule, getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Order } from '../orders/entities/order.entity';
 import { ShipProcessor } from './ship.processor';
 import { QueueService } from './queue.service';
 
@@ -27,6 +29,7 @@ import { QueueService } from './queue.service';
       }),
     }),
     BullModule.registerQueue({ name: 'order-ship' }),
+    TypeOrmModule.forFeature([Order]),
   ],
   providers: [
     ShipProcessor,
@@ -79,15 +82,18 @@ export class QueueService {
 
 ```ts
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
-import { Inject } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
 import { Job } from 'bullmq';
-import { DataSource } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Order } from '../orders/entities/order.entity';
 
 // 发货队列的消费者：任务到来时把订单状态 1（已支付）→ 2（已发货）
 @Processor('order-ship')
 export class ShipProcessor extends WorkerHost {
-  constructor(@Inject('DB_SOURCE') private readonly dataSource: DataSource) {
+  constructor(
+    @InjectRepository(Order)
+    private readonly ordersRepo: Repository<Order>,
+  ) {
     super();
   }
 
@@ -98,8 +104,7 @@ export class ShipProcessor extends WorkerHost {
         job.attemptsMade + 1
       } 次）`,
     );
-    const repo = this.dataSource.getRepository(Order);
-    const order = await repo.findOneBy({ id: orderId });
+    const order = await this.ordersRepo.findOneBy({ id: orderId });
     if (!order) throw new Error(`订单 ${orderId} 不存在`);
     if (order.status !== 1) {
       throw new Error(
@@ -107,7 +112,7 @@ export class ShipProcessor extends WorkerHost {
       );
     }
     order.status = 2;
-    await repo.save(order);
+    await this.ordersRepo.save(order);
     return { orderId, shippedAt: new Date().toISOString() };
   }
 
@@ -131,7 +136,7 @@ export class ShipProcessor extends WorkerHost {
 
 - **`process` 抛异常 = 任务失败**，BullMQ 按 `attempts`/`backoff` 自动重试，全失败后任务进 failed 集合并触发 `@OnWorkerEvent('failed')`。重试的入口不是「catch 再入队」，而是把 process 写成「条件不满足就 throw」。
 - **`job.attemptsMade + 1`** 是本次尝试序号（attemptsMade 从 0 开始）。
-- 处理器也是 Provider，正常注入依赖（这里的 `'DB_SOURCE'` 来自全局 DatabaseModule）。
+- 处理器也是 Provider，正常注入依赖（订单仓储 `@InjectRepository(Order)`，由上面 `forFeature([Order])` 注册）。
 
 HTTP 层的发货接口做前置校验后入队：
 

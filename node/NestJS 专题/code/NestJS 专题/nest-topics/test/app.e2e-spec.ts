@@ -47,6 +47,71 @@ describe('nest-topics (e2e)', () => {
     await request(app.getHttpServer()).get('/products/9999').expect(404);
   });
 
+  it('/products CRUD 闭环：增 → 查 → 改 → 删', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/products')
+      .send({ name: 'e2e 测试商品', price: 66.6, stock: 7 })
+      .expect(201);
+    const id = (created.body as { data: { id: number; price: string } }).data
+      .id;
+    expect(created.body.data.price).toBe('66.60');
+
+    const updated = await request(app.getHttpServer())
+      .patch(`/products/${id}`)
+      .send({ stock: 99 })
+      .expect(200);
+    expect((updated.body as { data: { stock: number } }).data.stock).toBe(99);
+
+    await request(app.getHttpServer()).delete(`/products/${id}`).expect(200);
+    await request(app.getHttpServer()).get(`/products/${id}`).expect(404);
+  });
+
+  it('/products/search (GET) 关键词筛选 + 分页', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/products/search?keyword=%E9%BC%A0%E6%A0%87&page=1&size=5')
+      .expect(200);
+    const body = res.body as {
+      data: { items: { name: string }[]; total: number };
+    };
+    expect(body.data.total).toBeGreaterThanOrEqual(1);
+    expect(body.data.items[0].name).toContain('鼠标');
+  });
+
+  it('/products/agg (GET) QueryBuilder 聚合', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/products/agg')
+      .expect(200);
+    const body = res.body as {
+      data: { productCount: string; totalStock: string; avgPrice: string };
+    };
+    expect(Number(body.data.productCount)).toBeGreaterThanOrEqual(3);
+    expect(Number(body.data.totalStock)).toBeGreaterThan(0);
+  });
+
+  it('/orders/queryrunner 下单成功 + 库存不足回滚', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/orders/queryrunner')
+      .send({ userName: 'qr-user', productId: 1, quantity: 1 })
+      .expect(201);
+    expect((created.body as { data: { status: number } }).data.status).toBe(0);
+
+    // 库存不足场景动态构造：DTO 限购单笔最多 10 件，长驻库表的库存可能远超 10，
+    // 所以先造一个库存 2 的低库存商品，买 3 件必然触发库存不足 → 事务回滚
+    const seeded = await request(app.getHttpServer())
+      .post('/products')
+      .send({ name: 'e2e 低库存商品', price: 1.5, stock: 2 })
+      .expect(201);
+    const productId = (seeded.body as { data: { id: number } }).data.id;
+
+    const conflict = await request(app.getHttpServer())
+      .post('/orders/queryrunner')
+      .send({ userName: 'qr-user', productId, quantity: 3 })
+      .expect(409);
+    expect((conflict.body as { message: string }).message).toContain(
+      '库存不足',
+    );
+  });
+
   it('/orders 参数校验 400（数量超上限）', async () => {
     const res = await request(app.getHttpServer())
       .post('/orders')
