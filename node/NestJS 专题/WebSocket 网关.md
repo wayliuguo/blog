@@ -164,53 +164,56 @@ setTimeout(() => {
 }, 30000);
 ```
 
-验证分三步。第一步，跑客户端订阅订单 12：
+验证分四步。第一步，先造一笔待支付订单（订单 id 自增，后面以实际返回的 id 为准）：
+
+```bash
+curl -X POST -H "Content-Type: application/json" -d "{\"userName\":\"王五\",\"productId\":1,\"quantity\":2}" http://localhost:3001/orders
+```
 
 ```
-[client] 已连接 socket.id=FGAiYnOk7d41qIwiAAAA
-[client] 订阅回执(Ack): {"subscribed":"order:12"}
+{"code":0,"data":{"id":16,"userName":"王五","productId":1,"quantity":2,"amount":"798.00","status":0,"createdAt":"2026-12-03T00:52:44.000Z","paidAt":null},"message":"success"}
+```
+
+`status: 0` 待支付、`paidAt: null`——这笔订单就是后面链路的主角。
+
+第二步，跑客户端订阅订单 16（WebSocket 不能用 curl，这里是 socket.io-client 客户端脚本）：
+
+```bash
+node test/ws-test.mjs 16
+```
+
+```
+[client] 已连接 socket.id=IfT9BZI0tjxb0-hCAAAA
+[client] 订阅回执(Ack): {"subscribed":"order:16"}
 [client] 等待 order:paid 广播……（可执行 POST /orders/:id/pay）
 ```
 
 服务端 console 同时出现连接日志：
 
 ```
-[Nest] 25776 - 2026/12/02 21:29:44 LOG [OrdersGateway] 客户端接入 FGAiYnOk7d41qIwiAAAA
+[Nest] 12580 - 2026/12/03 16:52:48 LOG [OrdersGateway] 客户端接入 IfT9BZI0tjxb0-hCAAAA
 ```
 
-第二步，另开终端支付这笔订单：
+第三步，另开终端支付这笔订单：
 
 ```bash
-curl -X POST http://localhost:3001/orders/12/pay
+curl -X POST http://localhost:3001/orders/16/pay
 ```
 
 ```
-{"code":0,"data":{"id":12,"userName":"王五","productId":1,"quantity":2,"amount":"798.00","status":1,"createdAt":"2026-12-02T05:29:37.000Z","paidAt":"2026-12-02T13:29:45.338Z"},"message":"success"}
+{"code":0,"data":{"id":16,"userName":"王五","productId":1,"quantity":2,"amount":"798.00","status":1,"createdAt":"2026-12-03T00:52:44.000Z","paidAt":"2026-12-03T08:52:53.845Z"},"message":"success"}
 ```
 
-第三步，看两边的日志——客户端收到广播：
+第四步，看两边的日志——客户端收到广播：
 
 ```
-[client] 收到广播 order:paid: {"orderId":12,"amount":"798.00","paidAt":"2026-12-02T13:29:45.338Z"}
+[client] 收到广播 order:paid: {"orderId":16,"amount":"798.00","paidAt":"2026-12-03T08:52:53.845Z"}
 ```
 
 服务端打出广播日志：
 
 ```
-[Nest] 25776 - 2026/12/02 21:29:45 LOG [OrdersGateway] 订单 12 支付成功已广播到房间 order:12
+[Nest] 12580 - 2026/12/03 16:52:54 LOG [OrdersGateway] 订单 16 支付成功已广播到房间 order:16
 ```
 
-从「客户端订阅房间」到「支付触发广播」的完整闭环跑通，延迟在毫秒级。
-
-## 附：循环依赖导致网关静默失效的坑
-
-总纲提过、这里展开细节：如果 `main.ts` 里 `@nestjs/microservices` 的 import 排在 `@nestjs/core` 之前，socket.io 网关会**静默失效**——应用照常启动、HTTP 照常服务，但 `/socket.io` 握手一直 404，客户端连接不上，服务端没有任何报错。
-
-根因：`@nestjs/websockets` 的 `SocketModule` 与 `@nestjs/microservices` 之间存在包级循环依赖，Node 的 CJS 循环解析下谁先被加载谁拿到的就是未完成的模块，加载顺序不对时 `SocketModule` 解出 `undefined`，网关的挂载逻辑被整体跳过。
-
-两个症状自查口诀：
-
-- WS 客户端连不上（`/socket.io` 404）+ 服务端 `handleConnection` 从不打印 → 先查 `main.ts` 的 import 顺序；
-- 支付时 500、日志没有广播记录 → 是 `@WebSocketServer` 未初始化（无人连过就支付），网关要加 `if (!this.server)` 防御。
-
-两个坑的表象都是「网关没工作」，一个是编译期加载顺序问题，一个是运行期实例未就绪问题，排查时按这个顺序过。
+从「下单造订单」到「客户端订阅房间」再到「支付触发广播」，完整闭环跑通，延迟在毫秒级。
