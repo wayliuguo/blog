@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import configuration from './config/configuration';
-import { ClientsModule } from './clients/clients.module';
+import { ClientsModule } from './modules/clients/clients.module';
 import { DatabaseModule } from './database/database.module';
 import { CacheDemoModule } from './modules/cache/cache.module';
 import { OrdersModule } from './modules/orders/orders.module';

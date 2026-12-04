@@ -10,7 +10,7 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { Order } from './entities/order.entity';
 import { OrderLog } from './entities/order-log.entity';
 
-// 库存域契约（对应 clients/inventory.proto，字段一律驼峰）
+// 库存域契约（对应 modules/clients/inventory.proto，字段一律驼峰）
 interface InventoryGrpcService {
   reserveStock(data: { productId: number; quantity: number }): Observable<{
     ok: boolean;

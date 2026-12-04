@@ -12,9 +12,9 @@ import {
 import { IsString } from 'class-validator';
 import { AuthService } from './auth.service';
 import { AuthUser } from './auth.types';
-import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { RolesGuard } from './guards/roles.guard';
-import { Roles } from './roles.decorator';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 export class LoginDto {
   @IsString({ message: '用户名必须是字符串' })
