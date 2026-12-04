@@ -89,23 +89,24 @@ describe('nest-gateway (e2e)', () => {
   });
 
   it('/orders/queryrunner 下单成功 + 库存不足回滚', async () => {
-    const created = await request(app.getHttpServer())
-      .post('/orders/queryrunner')
-      .send({ userName: 'qr-user', productId: 1, quantity: 1 })
-      .expect(201);
-    expect((created.body as { data: { status: number } }).data.status).toBe(0);
-
-    // 库存不足场景动态构造：DTO 限购单笔最多 10 件，长驻库表的库存可能远超 10，
-    // 所以先造一个库存 2 的低库存商品，买 3 件必然触发库存不足 → 事务回滚
+    // 两个场景都自带造数：DTO 限购单笔最多 10 件，造一个库存 2 的商品，
+    // 买 1 件成功、买 3 件必然触发库存不足 → 事务回滚；用户名带时间戳避免历史数据干扰
     const seeded = await request(app.getHttpServer())
       .post('/products')
       .send({ name: 'e2e 低库存商品', price: 1.5, stock: 2 })
       .expect(201);
     const productId = (seeded.body as { data: { id: number } }).data.id;
+    const userName = `qr-user-${Date.now()}`;
+
+    const created = await request(app.getHttpServer())
+      .post('/orders/queryrunner')
+      .send({ userName, productId, quantity: 1 })
+      .expect(201);
+    expect((created.body as { data: { status: number } }).data.status).toBe(0);
 
     const conflict = await request(app.getHttpServer())
       .post('/orders/queryrunner')
-      .send({ userName: 'qr-user', productId, quantity: 3 })
+      .send({ userName, productId, quantity: 3 })
       .expect(409);
     expect((conflict.body as { message: string }).message).toContain(
       '库存不足',
