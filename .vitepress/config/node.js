@@ -96,21 +96,27 @@ export default [
                         collapsed: false,
                         items: [
                             { text: '总纲', link: '/node/NestJS%20专题/总纲' },
-                            { text: '数据库集成', link: '/node/NestJS%20专题/数据库集成' },
-                            { text: 'Redis 集成与使用', link: '/node/NestJS%20专题/Redis%20集成与使用' },
-                            { text: '缓存模块：cache-manager', link: '/node/NestJS%20专题/缓存模块' },
-                            { text: '接口限流：ThrottlerGuard', link: '/node/NestJS%20专题/接口限流' },
-                            { text: 'WebSocket 网关', link: '/node/NestJS%20专题/WebSocket%20网关' },
-                            { text: '微服务：混合应用与 TCP', link: '/node/NestJS%20专题/微服务' },
-                            { text: 'gRPC：proto 契约与强类型调用', link: '/node/NestJS%20专题/gRPC' },
-                            { text: 'RabbitMQ：事件广播与消费', link: '/node/NestJS%20专题/RabbitMQ' },
-                            { text: '消息队列：BullMQ 发货任务', link: '/node/NestJS%20专题/消息队列：BullMQ' },
-                            { text: '任务调度：@nestjs/schedule', link: '/node/NestJS%20专题/任务调度' },
-                            { text: '安全加固：helmet 与 CORS', link: '/node/NestJS%20专题/安全加固' },
+                            { text: '数据库', link: '/node/NestJS%20专题/数据库' },
+                            { text: 'Redis', link: '/node/NestJS%20专题/Redis' },
+                            { text: '缓存', link: '/node/NestJS%20专题/缓存' },
+                            { text: '限流', link: '/node/NestJS%20专题/限流' },
+                            { text: 'WebSocket', link: '/node/NestJS%20专题/WebSocket' },
                             {
-                                text: '认证进阶：双 Token 与多设备会话',
-                                link: '/node/NestJS%20专题/认证进阶：双 Token 与多设备会话'
-                            }
+                                text: '微服务',
+                                collapsed: false,
+                                items: [
+                                    { text: '概述', link: '/node/NestJS%20专题/微服务' },
+                                    { text: 'TCP', link: '/node/NestJS%20专题/TCP' },
+                                    { text: 'gRPC', link: '/node/NestJS%20专题/gRPC' },
+                                    { text: 'RabbitMQ', link: '/node/NestJS%20专题/RabbitMQ' },
+                                    { text: 'Kafka', link: '/node/NestJS%20专题/Kafka' },
+                                    { text: 'BullMQ', link: '/node/NestJS%20专题/BullMQ' }
+                                ]
+                            },
+                            { text: '任务调度', link: '/node/NestJS%20专题/任务调度' },
+                            { text: '安全', link: '/node/NestJS%20专题/安全' },
+                            { text: '认证', link: '/node/NestJS%20专题/认证' },
+                            { text: '权限', link: '/node/NestJS%20专题/权限' }
                         ]
                     },
                     {

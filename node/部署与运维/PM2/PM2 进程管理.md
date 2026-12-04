@@ -4,7 +4,7 @@
 
 `node dist/main.js` 能跑，但那是"前台裸跑"：终端一关进程就死、崩溃没人管、日志无处可查。生产环境需要的是一个"管家"——**PM2**。
 
-本篇所有命令都在配套工程 `nest-topics` 上真跑过（`node/NestJS 专题/code/NestJS 专题/nest-topics`，Windows fork 模式）。
+本篇所有命令都在配套工程 `nest-gateway` 上真跑过（`node/NestJS 专题/code/NestJS 专题/nest-gateway`，Windows fork 模式）。
 
 渐进四步：
 

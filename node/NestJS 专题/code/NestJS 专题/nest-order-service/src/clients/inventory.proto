@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package inventory;
+
+// 库存域契约：商品与库存归 nest-inventory-service 所有
+// 订单服务只能经这几个 rpc 访问库存，不能直连它的表
+// 注意：proto-loader 默认把字段转成驼峰，TS 侧收发一律是 camelCase
+service InventoryService {
+  rpc GetStock (GetStockRequest) returns (GetStockResponse);
+  rpc ReserveStock (ReserveStockRequest) returns (ReserveStockResponse);
+  rpc ReleaseStock (ReleaseStockRequest) returns (ReleaseStockResponse);
+  rpc ListLowStock (ListLowStockRequest) returns (ListLowStockResponse);
+}
+
+message GetStockRequest {
+  int32 product_id = 1;
+}
+
+message GetStockResponse {
+  int32 product_id = 1;
+  string name = 2;
+  int32 stock = 3;
+}
+
+message ReserveStockRequest {
+  int32 product_id = 1;
+  int32 quantity = 2;
+}
+
+// 契约里不抛错误分支：失败用 ok=false + reason + http_status 表达
+// 因为 gRPC 异常传不回 HTTP 语义（详见 gRPC 篇的错误模型一节）
+message ReserveStockResponse {
+  bool ok = 1;
+  string reason = 2;
+  int32 http_status = 3;
+  int32 stock = 4;
+  string price = 5;
+  string name = 6;
+}
+
+message ReleaseStockRequest {
+  int32 product_id = 1;
+  int32 quantity = 2;
+}
+
+message ReleaseStockResponse {
+  bool ok = 1;
+  int32 stock = 2;
+}
+
+message ListLowStockRequest {
+  int32 threshold = 1;
+}
+
+message LowStockItem {
+  int32 product_id = 1;
+  string name = 2;
+  int32 stock = 3;
+}
+
+message ListLowStockResponse {
+  repeated LowStockItem items = 1;
+}

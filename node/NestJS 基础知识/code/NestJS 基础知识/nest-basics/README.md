@@ -2,7 +2,7 @@
 
 《NestJS 基础知识》板块的配套工程，由 `nest new` 生成（CLI 11），保留脚手架原生配置（ESLint 9 flat config / Prettier / Jest 30）。
 
-**本工程不接数据库**：users / orders 数据直接放在 service 内存里，专注演示框架本身——容器、请求处理链、模块化组织。数据库集成（MySQL + TypeORM + 迁移）、Redis、限流等见「NestJS 专题」板块的 `nest-topics` 工程。
+**本工程不接数据库**：users / orders 数据直接放在 service 内存里，专注演示框架本身——容器、请求处理链、模块化组织。数据库集成（MySQL + TypeORM + 迁移）、Redis、限流等见「NestJS 专题」板块的 `nest-gateway` 工程。
 
 ## 怎么跑起来
 

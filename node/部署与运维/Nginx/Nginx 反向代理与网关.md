@@ -65,7 +65,7 @@ server {
 | `X-Real-IP` | 客户端真实 IP（否则后端只看到 Nginx 的 IP） |
 | `X-Forwarded-For` | 转发链上的所有 IP，供后端日志/风控分析 |
 
-> 装了 Nginx 后，**NestJS 的限流看到的是代理 IP**——[接口限流](../../NestJS%20专题/接口限流)的 IP 维度限流记得在应用层解析 `X-Forwarded-For` 拿真实 IP（NestJS 配 `app.set('trust proxy', true)`）。
+> 装了 Nginx 后，**NestJS 的限流看到的是代理 IP**——[限流](../../NestJS%20专题/限流)的 IP 维度计数记得在应用层解析 `X-Forwarded-For` 拿真实 IP（NestJS 配 `app.set('trust proxy', true)`）。
 
 ---
 
@@ -87,7 +87,7 @@ location /socket.io/ {
 }
 ```
 
-> 对应 [WebSocket 网关](../../NestJS%20专题/WebSocket%20网关)：没有这段配置，前端 WebSocket 会握手失败。`proxy_read_timeout` 默认 60s，长连接空闲超过它就被 Nginx 掐断——**线上"WebSocket 莫名掉线"多半是这个**。
+> 对应 [WebSocket](../../NestJS%20专题/WebSocket)：没有这段配置，前端 WebSocket 会握手失败。`proxy_read_timeout` 默认 60s，长连接空闲超过它就被 Nginx 掐断——**线上"WebSocket 莫名掉线"多半是这个**。
 
 ### 3.2 Gzip（JSON API 压缩）
 
