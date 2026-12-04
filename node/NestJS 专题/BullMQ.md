@@ -1,6 +1,8 @@
 # BullMQ
 
-BullMQ 是基于 Redis 的**任务队列**，解决的是单个服务内的后台任务：发货、发短信、视频转码。任务有明确的执行者，需要延迟、重试、进度和状态查询——这是它与 RabbitMQ / Kafka 事件语义最大的区别。它不是微服务传输器，与传输器放在同一组是为了讲清边界：跨服务事件见 [RabbitMQ](./RabbitMQ.md)，事件流见 [Kafka](./Kafka.md)。
+- **定位**：基于 Redis 的任务队列，解决单服务内的后台任务——发货、发短信、视频转码。
+- **特征**：任务有明确执行者，需要延迟、重试、进度与状态查询；这是它与 RabbitMQ / Kafka 事件语义的分界。
+- **不是什么**：不是微服务传输器。跨服务事件见 [RabbitMQ](./RabbitMQ.md)，事件流见 [Kafka](./Kafka.md)。
 
 BullMQ 不需要额外的 Broker（复用 Redis），与 NestJS 的集成由 `@nestjs/bullmq` 完成。
 
@@ -76,7 +78,13 @@ export class QueueService {
 }
 ```
 
-任务三要素：`'ship'` 是任务名（一个队列里可以有多种任务，处理器按名字分流）、`{ orderId }` 是负载数据、第三个参数是任务选项——`delay` 延迟执行、`attempts` 最多重试 3 次、`backoff` 每次失败后固定隔 2 秒再试。失败重试对「调快递接口偶发超时」这类场景是刚需，BullMQ 自动完成。
+| 要素 | 取值 | 作用 |
+| --- | --- | --- |
+| 任务名 | `'ship'` | 一个队列多种任务，处理器按名字分流 |
+| 负载 | `{ orderId }` | 传给处理器的业务数据 |
+| 选项 | `delay` / `attempts` / `backoff` | 延迟执行 / 最多重试 3 次 / 失败后隔 2 秒再试 |
+
+失败重试对「调快递接口偶发超时」这类场景是刚需，BullMQ 自动完成。
 
 ## 消费者：@Processor 处理器
 
@@ -236,4 +244,6 @@ bull:topics:order-ship:completed
 | 任务能力 | 弱（重试靠配置） | 弱（业务自己实现） | 强（延迟/重试/优先级/速率限制/进度） |
 | 典型场景 | 支付成功通知下游 | 日志、流处理、事件回放 | 发货、发短信、视频转码 |
 
-经验法则：**跨服务的事件用 RabbitMQ/Kafka，单服务内的重活用 BullMQ**。三者可以在同一个工程里共存——本工程就是：支付事件走 RabbitMQ，发货任务走 BullMQ，另外挂了一条 Kafka 对照链路专门演示分区有序与 offset 回放（业务事件一条都不走它）。Kafka 与 RabbitMQ 的取舍见 [Kafka](./Kafka.md)。
+- **经验法则**：跨服务的事件用 RabbitMQ/Kafka，单服务内的重活用 BullMQ。
+- **可以共存**：本工程支付事件走 RabbitMQ、发货任务走 BullMQ；Kafka 只是一条对照链路，演示分区有序与 offset 回放，业务事件一条都不走它。
+- Kafka 与 RabbitMQ 的取舍见 [Kafka](./Kafka.md)。

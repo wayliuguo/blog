@@ -1,6 +1,8 @@
 # RabbitMQ
 
-RabbitMQ 是异步事件传输器：发布方 `emit` 一个事件就走，谁关心谁消费——通知、积分、风控都可以订阅，发布方不需要知道它们存在。选型位置见 [微服务](./微服务.md) 的通信模型与传输层。本工程的「支付成功」事件走 RabbitMQ，消费端是独立部署的 `nest-notifier` 进程，这是本组里唯一真正跨进程的一条链路。
+- **定位**：异步事件传输器——发布方 `emit` 一个事件就走，通知、积分、风控各自订阅，发布方不需要知道它们的存在。
+- **本工程落点**：支付成功事件走 RabbitMQ，消费端是独立部署的 `nest-notifier` 进程；这是本组唯一真正跨进程的链路。
+- 选型位置见 [微服务](./微服务.md) 的通信模型与传输层。
 
 ## 发布端：emit
 
@@ -28,7 +30,7 @@ RabbitMQ 是异步事件传输器：发布方 `emit` 一个事件就走，谁关
 
 启动配置（只挂消息传输，不挂 HTTP）：
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`（运行：`cd code/NestJS 专题/nest-notifier && npm run start`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`（运行：`cd code/NestJS 专题/nest-notifier && pnpm start`）
 
 ```ts
 import { NestFactory } from '@nestjs/core';
@@ -61,7 +63,7 @@ void bootstrap();
 
 消费者本身：
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/notifications/notifications.controller.ts`
+> 摘自 `./code/NestJS 专题/nest-notifier/src/modules/notifications/notifications.controller.ts`
 
 ```ts
 import { Controller } from '@nestjs/common';
@@ -94,17 +96,25 @@ export class NotificationsController {
 }
 ```
 
-`@EventPattern('order.paid')` 与发布端的 pattern 精确匹配（pattern 不是 topic 通配符，NestJS 按 RMQ 队列路由）。消费端做了三件事：console 打日志、记录落到 Redis List（`lpush` + `ltrim` 只留最近 20 条）、无返回值——事件处理不需要回包。
+消费端订阅 `@EventPattern('order.paid')`，与发布端精确匹配（不是 topic 通配符，NestJS 按 RMQ 队列路由）。做三件事：
 
-**为什么消费端要拆出去**：同一个队列挂多个消费者是**竞争消费**——每条消息只被其中一个处理。如果通知消费逻辑留在订单服务、独立服务也消费同一队列，事件会随机落进其中一个进程，谁也无法收到完整消息。拆出去还有真实收益：通知服务的发布节奏、技术栈、故障域与订单服务彻底解耦——这正是「独立开发、独立部署、独立上线」。
+1. console 打日志；
+2. 记录落到 Redis List（`lpush` + `ltrim` 只留最近 20 条）；
+3. 无返回值——事件处理不需要回包。
+
+**为什么消费端要拆出去**
+
+- 同一个队列挂多个消费者是**竞争消费**：每条消息只被其中一个处理。
+- 若通知逻辑留在订单服务、独立服务又消费同一队列，事件会随机落进其中一个进程，两边都拿不到完整消息。
+- 拆出去的收益：发布节奏、技术栈、故障域与订单服务彻底解耦——独立开发、独立部署、独立上线。
 
 验证跨进程闭环，把链路上的服务都跑起来（下单要经库存服务预占，多个终端）：
 
 ```bash
-cd "code/NestJS 专题/nest-gateway" && npm run start           # 网关：唯一 HTTP 入口
-cd "code/NestJS 专题/nest-order-service" && npm run start     # 生产者：支付成功后 emit order.paid
-cd "code/NestJS 专题/nest-inventory-service" && npm run start # 库存服务：下单时 gRPC 预占
-cd "code/NestJS 专题/nest-notifier" && npm run start          # 消费者：独立通知服务
+cd "code/NestJS 专题/nest-gateway" && pnpm start           # 网关：唯一 HTTP 入口
+cd "code/NestJS 专题/nest-order-service" && pnpm start     # 生产者：支付成功后 emit order.paid
+cd "code/NestJS 专题/nest-inventory-service" && pnpm start # 库存服务：下单时 gRPC 预占
+cd "code/NestJS 专题/nest-notifier" && pnpm start          # 消费者：独立通知服务
 ```
 
 各服务的启动日志：
@@ -151,7 +161,17 @@ docker exec nest-topics-redis redis-cli lrange topics:list:notifications 0 0
 [notifier] order.paid 订单 4 王五  @ 2026-12-04T04:18:40.908Z
 ```
 
-完整链路：`POST /orders/4/pay`（网关收请求）→ 订单服务 `rmqClient.emit('order.paid')` → RabbitMQ :5673 → **另一个进程** nest-notifier 的 `@EventPattern('order.paid')` → console + Redis。订单服务不知道通知服务的存在，通知服务改逻辑、重启、换机器都不需要动订单服务一行代码——这就是「独立开发、独立部署」的微服务。
+完整链路：
+
+```
+POST /orders/4/pay（网关）
+  → 订单服务 rmqClient.emit('order.paid')
+  → RabbitMQ :5673
+  → 另一个进程 nest-notifier 的 @EventPattern('order.paid')
+  → console + Redis
+```
+
+订单服务不知道通知服务存在；通知服务改逻辑、重启、换机器都不用动订单服务一行代码。
 
 ## 队列参数：queue / durable / noAck
 
@@ -179,4 +199,7 @@ RMQ 服务端配置的三个参数含义：
 | 典型场景 | 业务事件、任务分发、独立消费者 | 高吞吐事件流、日志、流处理 | 单服务内后台任务 |
 | 本工程 | 支付成功通知 | 事件流对照链路（演示分区与回放） | 发货任务 |
 
-经验法则：**跨服务的事件用 RabbitMQ/Kafka，单服务内的重活用 BullMQ**。RabbitMQ 与 Kafka 的选择看「要不要回放/吞吐」：业务事件、需要 ack 与路由选 RabbitMQ；日志、流处理、需要按 offset 重放选 Kafka（见 [Kafka](./Kafka.md)）。
+- **经验法则**：跨服务的事件用 RabbitMQ/Kafka，单服务内的重活用 BullMQ。
+- RabbitMQ vs Kafka 看「要不要回放 / 吞吐」：
+  - 业务事件、需要 ack 与路由 → RabbitMQ；
+  - 日志、流处理、按 offset 重放 → [Kafka](./Kafka.md)。

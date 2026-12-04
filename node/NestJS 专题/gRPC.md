@@ -1,6 +1,8 @@
 # gRPC
 
-gRPC 是同步 RPC 传输器里约束最强的一个：接口先写进 `.proto` 契约，两端按契约实现，跨语言调用共用同一份定义。选型位置见 [微服务](./微服务.md) 的传输层，最小落地形态见 [TCP](./TCP.md)。本工程的库存域归 `nest-inventory-service` 所有，订单服务经 gRPC 预占 / 释放库存，网关经 gRPC 查库存——两边都不能直连 `nest_inventory` 库。
+- **定位**：同步 RPC 传输器中约束最强的一个——接口先写进 `.proto`，两端按契约实现，跨语言共用同一份定义。
+- **本工程落点**：库存域归 `nest-inventory-service`；订单服务经 gRPC 预占 / 释放库存，网关经 gRPC 查库存，两边都不直连 `nest_inventory` 库。
+- 选型位置见 [微服务](./微服务.md) 的传输层，最小落地形态见 [TCP](./TCP.md)。
 
 ## proto 契约
 
@@ -40,7 +42,13 @@ message ReserveStockResponse {
 
 （`GetStock` / `ReleaseStock` / `ListLowStock` 的 message 略，见文件。）
 
-proto3 语法要点：`service` 块定义可调用的方法集合；`message` 是强类型的请求/响应结构，字段后面的数字是二进制序列化的字段编号（定了就不能改）。proto 文件本身就是跨团队文档——「库存能被怎么改、返回什么」全在这份契约里。`ReserveStockResponse` 用 `ok` / `reason` / `http_status` 表达失败而不是抛 gRPC 错误，原因见本篇末尾的错误模型。
+| 语法 | 作用 |
+| --- | --- |
+| `service` | 可调用的方法集合 |
+| `message` | 强类型请求 / 响应结构 |
+| 字段号 | 二进制序列化编号，定了就不能改 |
+
+proto 文件本身就是跨团队文档：「库存能被怎么改、返回什么」全在契约里。`ReserveStockResponse` 用 `ok` / `reason` / `http_status` 表达失败而不抛 gRPC 错误，原因见本篇末尾的错误模型。
 
 ## 服务端：@GrpcMethod
 
@@ -76,19 +84,27 @@ export class InventoryController {
 
 ## 字段命名：proto-loader 的驼峰转换
 
-这是本工程开发时真实踩到的 bug：proto 里写的是 `product_id`，服务端照抄写成 `data.product_id`——**永远是 `undefined`**，`findOneBy({ id: undefined })` 不带条件查库，每次都返回第一行数据，客户端传什么商品 ID 查回来的都是机械键盘，且没有任何报错。
+真实踩坑：proto 里写的是 `product_id`，服务端照抄写成 `data.product_id`。
 
-根因：`@grpc/proto-loader` 默认 `keepCase: false`，加载 proto 时把字段名统一转成**驼峰**，序列化与反序列化都按驼峰字段走。规范做法是：**proto 文件保持 snake_case（proto 惯例），TS 代码里一律驼峰**——proto 负责线上格式，驼峰负责 JS 习惯，转换加载器自动做。
+- 结果：**永远是 `undefined`**；
+- `findOneBy({ id: undefined })` 不带条件查库，每次返回第一行；
+- 现象：传任何商品 ID 查回来的都是机械键盘，且没有任何报错。
+
+- **根因**：`@grpc/proto-loader` 默认 `keepCase: false`，加载 proto 时把字段名统一转成驼峰，序列化与反序列化都按驼峰走。
+- **规范**：proto 文件保持 snake_case（proto 惯例），TS 代码里一律驼峰。
+- proto 负责线上格式，驼峰负责 JS 习惯，转换由加载器自动完成。
 
 这个坑的杀伤力在于它不报错：字段 undefined 在 TS 里被类型检查拦不住（proto 生成的类型是 any），查库条件 `undefined` 又是合法调用。症状是「数据永远不对但服务正常」，只能靠对照测试发现。
 
 ## 客户端：ClientGrpc.getService
 
-gRPC 客户端与 TCP 客户端的最大差异：**gRPC 不支持 `send()`**。TCP 的 `send(pattern, data)` 靠字符串 pattern 匹配，gRPC 的调用必须走 proto 生成的强类型方法——所以要先把 `ClientProxy` 注入成 `ClientGrpc`，再 `getService` 拿到类型化的服务实例。
+- **最大差异**：gRPC 不支持 `send()`。
+- TCP：`send(pattern, data)` 靠字符串 pattern 匹配。
+- gRPC：调用必须走 proto 生成的强类型方法——先把 `ClientProxy` 注入成 `ClientGrpc`，再 `getService` 拿类型化服务实例。
 
 先看客户端注册，`transport: Transport.GRPC` 的关键是 `package`、`protoPath`、`url` 三件套：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/micro/micro-clients.module.ts`
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/micro-clients/micro-clients.module.ts`
 
 ```ts
       {
@@ -99,7 +115,7 @@ gRPC 客户端与 TCP 客户端的最大差异：**gRPC 不支持 `send()`**。T
           options: {
             package: 'inventory',
             // 契约文件在服务端与各客户端各存一份：真实工程用独立 proto 仓库或代码生成统一分发
-            protoPath: join(__dirname, '../clients/inventory.proto'),
+            protoPath: join(__dirname, '../../clients/inventory.proto'),
             url:
               config.get<string>('micro.inventoryGrpcUrl') ??
               '127.0.0.1:50051',
@@ -110,7 +126,7 @@ gRPC 客户端与 TCP 客户端的最大差异：**gRPC 不支持 `send()`**。T
 
 调用侧（网关转发层）：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/proxy/orders.controller.ts`
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/orders/orders.controller.ts`
 
 ```ts
 // 对应 inventory.proto 里 service InventoryService 的客户端类型
@@ -181,11 +197,22 @@ curl http://localhost:3001/orders/inventory/2
 {"code":0,"data":{"productId":2,"name":"无线鼠标","stock":114},"message":"success"}
 ```
 
-链路：`GET /orders/inventory/:id` → `inventoryClient.getService('InventoryService').getStock({productId})` → gRPC :50051 → `@GrpcMethod` 查库 → 返回 `{productId, name, stock}`。返回字段是驼峰的 `productId`——响应是 gRPC 客户端解出来的 JS 对象，同样经过 proto-loader 的驼峰转换。
+调用链：
+
+```
+GET /orders/inventory/:id
+  → getService('InventoryService').getStock({ productId })
+  → gRPC :50051 → @GrpcMethod 查库
+  → { productId, name, stock }
+```
+
+返回字段是驼峰的 `productId`：响应是客户端解出来的 JS 对象，同样经过 proto-loader 的驼峰转换。
 
 ## 错误模型：gRPC 异常不进 HTTP 异常过滤器
 
-服务端直接抛 `HttpException`，客户端拿不到它：`NotFoundException` 在 gRPC 服务端会变成 status `UNKNOWN`，客户端 `Observable` 以错误收尾，网关只能兜成 500/502，具体 message 全丢——**HTTP 异常过滤器包不到 gRPC 传输层**。gRPC 的错误模型是自己的 status code（`NOT_FOUND` / `UNKNOWN` / `INVALID_ARGUMENT`…），与 HTTP 状态码不是一套东西。
+- 服务端直接抛 `HttpException`，客户端拿不到：`NotFoundException` 变成 status `UNKNOWN`，`Observable` 以错误收尾，网关兜成 500/502，message 全丢。
+- **HTTP 异常过滤器包不到 gRPC 传输层**。
+- gRPC 有自己的错误模型：`NOT_FOUND` / `UNKNOWN` / `INVALID_ARGUMENT` 等 status code，与 HTTP 状态码不是一套东西。
 
 应对方式按成本递增：
 
@@ -214,4 +241,10 @@ curl -X POST -H "Content-Type: application/json" -d "{\"userName\":\"王五\",\"
 
 ## 适用边界
 
-gRPC 适合跨语言、接口稳定、对性能敏感的内部服务调用；不适合浏览器直连（要加 grpc-web 代理），也不适合接口频繁变动的场景（改 proto 要两端同步）。与 TCP 的取舍见 [微服务](./微服务.md) 的传输层选型：全是 NestJS 内部、只要个 RPC 就选 [TCP](./TCP.md)；有跨语言或强契约需求再上 gRPC。
+| 场景 | 结论 |
+| --- | --- |
+| 跨语言、接口稳定、性能敏感的内部调用 | 适合 |
+| 浏览器直连 | 不适合（要加 grpc-web 代理） |
+| 接口频繁变动 | 不适合（改 proto 要两端同步） |
+
+与 TCP 的取舍见 [微服务](./微服务.md) 的传输层选型：全是 NestJS 内部、只要个 RPC 就选 [TCP](./TCP.md)；有跨语言或强契约需求再上 gRPC。

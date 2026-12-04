@@ -12,7 +12,7 @@
   orders / order_logs  products                 库存预占 / 释放 / 低库存
 ```
 
-本地模块只有四类：鉴权（`modules/auth`）、限流（`modules/throttle`）、WebSocket 连接管理（`modules/gateway`）、Kafka 生产者（`modules/kafka`，对照链路），其余都是 `proxy/` 下的转发层；Redis（`modules/redis`）用来演示五种结构与分布式锁。
+本地模块只有四类：鉴权（`modules/auth`）、限流（`modules/throttle`）、WebSocket 连接管理（`modules/gateway`）、Kafka 生产者（`modules/kafka`，对照链路），其余按业务域拆成 `modules/orders`、`modules/products`、`modules/cache`、`modules/schedule` 四个转发模块；Redis（`modules/redis`）用来演示五种结构与分布式锁。
 
 ## 环境准备（Docker，端口避开常用 demo 容器）
 
@@ -52,22 +52,22 @@ MySQL 里有两个业务库，一个服务一个库（数据所有权边界，�
 
 ```bash
 # 1. 库存服务：TCP :50052 + gRPC :50051
-cd ../nest-inventory-service && npm install && npm run start
+cd ../nest-inventory-service && pnpm install && pnpm start
 
 # 2. 订单服务：TCP :4001
-cd ../nest-order-service && npm install && npm run start
+cd ../nest-order-service && pnpm install && pnpm start
 
 # 3. 通知服务：只消费 RabbitMQ 的 orders-queue
-cd ../nest-notifier && npm install && npm run start
+cd ../nest-notifier && pnpm install && pnpm start
 
 # 3b. Kafka 消费者（另开一个终端）：消费 topic order-events，必须与 RMQ 消费者分进程
-cd ../nest-notifier && npm run start:kafka:dev
+cd ../nest-notifier && pnpm start:kafka:dev
 
 # 4. 网关：HTTP/WS :3001
-cd ../nest-gateway && npm install && npm run start
+cd ../nest-gateway && pnpm install && pnpm start
 ```
 
-两个业务服务开了 `migrationsRun: true`，首次启动自动建表 + 灌种子数据，不用单独跑迁移。热重载用 `npm run start:dev`；部署才用 `npm run build && npm run start:prod`。
+两个业务服务开了 `migrationsRun: true`，首次启动自动建表 + 灌种子数据，不用单独跑迁移。热重载用 `pnpm start:dev`；部署才用 `pnpm build && pnpm start:prod`。
 
 网关启动日志会报出下游拓扑：
 

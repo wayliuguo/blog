@@ -1,6 +1,8 @@
 # WebSocket
 
-HTTP 是请求-响应模型，服务端不能主动推。订单支付成功后要「立刻」让前端知道，走 WebSocket。NestJS 用 `@WebSocketGateway` 把 WS 事件处理器整合进 IoC 体系，网关就是一个 Provider——可以被任何 Service 注入使用。
+- **问题**：HTTP 是请求-响应模型，服务端不能主动推；支付成功后要「立刻」通知前端，需要 WebSocket。
+- **做法**：NestJS 用 `@WebSocketGateway` 把 WS 事件处理器整合进 IoC 体系。
+- **收益**：网关就是一个 Provider，可以被任何 Service 注入使用。
 
 ## 网关定义：生命周期钩子 + 房间订阅
 
@@ -96,7 +98,7 @@ import { OrdersGateway } from './orders.gateway';
 export class GatewayModule {}
 ```
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/proxy/orders.controller.ts`
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/orders/orders.controller.ts`
 
 ```ts
   @Post(':id/pay')

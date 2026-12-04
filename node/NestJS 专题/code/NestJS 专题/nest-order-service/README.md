@@ -27,11 +27,11 @@ src/
 先建库（`docker exec -it nest-topics-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS nest_orders"`），再开发模式启动：
 
 ```bash
-npm install
-npm run start           # nest start：自动编译 + migrationsRun 建表（orders / order_logs）
+pnpm install
+pnpm start           # nest start：自动编译 + migrationsRun 建表（orders / order_logs）
 ```
 
-改代码用 `npm run start:dev`（热重载）；部署用 `npm run build && npm run start:prod`。`npm run migration:run` 读 `dist/database/data-source.js`，只在手动补跑迁移时才需要，且必须先 build。
+改代码用 `pnpm start:dev`（热重载）；部署用 `pnpm build && pnpm start:prod`。`pnpm migration:run` 读 `dist/database/data-source.js`，只在手动补跑迁移时才需要，且必须先 build。
 
 ```
 nest-order-service: TCP :4001 | DB nest_orders | 库存经 gRPC 调 nest-inventory-service | order.paid → RabbitMQ

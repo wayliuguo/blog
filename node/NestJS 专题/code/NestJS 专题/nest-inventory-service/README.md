@@ -21,11 +21,11 @@ src/
 先建库（`docker exec -it nest-topics-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS nest_inventory"`），再开发模式启动：
 
 ```bash
-npm install
-npm run start           # nest start：自动编译 + migrationsRun 建表（products）并灌入种子数据
+pnpm install
+pnpm start           # nest start：自动编译 + migrationsRun 建表（products）并灌入种子数据
 ```
 
-改代码用 `npm run start:dev`（热重载）；部署用 `npm run build && npm run start:prod`。`npm run migration:*` 读 `dist/database/data-source.js`，只在手动补跑/生成迁移时才需要，且必须先 build。
+改代码用 `pnpm start:dev`（热重载）；部署用 `pnpm build && pnpm start:prod`。`pnpm migration:*` 读 `dist/database/data-source.js`，只在手动补跑/生成迁移时才需要，且必须先 build。
 
 ```
 nest-inventory-service: TCP :50052 | gRPC :127.0.0.1:50051 | DB nest_inventory

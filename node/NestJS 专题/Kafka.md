@@ -1,8 +1,12 @@
 # Kafka
 
-Kafka 是**事件流平台**，不是「更快的 RabbitMQ」。消息按 topic 追加到分区日志，消费者用 offset 自己记录读到哪；读完不删除，可以回放。选型位置见 [微服务](./微服务.md) 的传输层。
+- **定位**：事件流平台，不是「更快的 RabbitMQ」。
+- **模型**：消息按 topic 追加到分区日志；消费者用 offset 记录读到哪，读完不删除，可以回放。
+- 选型位置见 [微服务](./微服务.md) 的传输层。
 
-本工程给 Kafka 挂了一条**对照链路**：网关 `POST /kafka/events/:orderId` 往 topic `order-events` 灌事件，`nest-notifier` 的 Kafka 消费者进程消费并把「分区 / offset / key」记进 Redis。它不承载业务主流程——支付事件仍走 [RabbitMQ](./RabbitMQ.md)，发货任务仍走 [BullMQ](./BullMQ.md)。留着它只有一个理由：分区有序、消费者组瓜分、offset 回放这三件事在 RabbitMQ 上根本演示不出来，而它们恰恰是 Kafka 的全部差异化价值。
+- **链路**：网关 `POST /kafka/events/:orderId` → topic `order-events` → `nest-notifier` 的 Kafka 进程 → 分区 / offset / key 记进 Redis。
+- **不承载业务主流程**：支付事件仍走 [RabbitMQ](./RabbitMQ.md)，发货任务仍走 [BullMQ](./BullMQ.md)。
+- **保留理由**：分区有序、消费者组瓜分、offset 回放——这三件事在 RabbitMQ 上演示不出来，恰是 Kafka 的差异化价值。
 
 ## 消息队列要解决什么
 
@@ -113,7 +117,7 @@ Topic: order-events	TopicId: 4VbmtdR4ROGJotrdWbQ6SQ	PartitionCount: 3	Replicatio
 
 网关只做生产者，客户端注册在 `ClientsModule` 里，与 TCP / gRPC 客户端同形：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.module.ts`（运行：`npm run start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.module.ts`（运行：`pnpm start`）
 
 ```ts
 import { Module } from '@nestjs/common';
@@ -149,11 +153,13 @@ import { KafkaController } from './kafka.controller';
 export class KafkaModule {}
 ```
 
-`producerOnlyMode: true` 是 Kafka 传输器独有的开关：默认 `ClientKafka` 会额外起一个消费者订阅 `*.reply` 主题（为 `send()` 的请求-应答回包用）。只 `emit` 不发 `send` 时把它打开，省掉一次无用的组注册。
+- `producerOnlyMode: true` 是 Kafka 传输器独有开关。
+- 默认 `ClientKafka` 会额外起消费者订阅 `*.reply`，为 `send()` 的请求-应答回包用。
+- 只 `emit` 不发 `send` 时打开它，省掉一次无用的组注册。
 
 分区键怎么写是这一节的重点：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.controller.ts`（运行：`npm run start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.controller.ts`（运行：`pnpm start`）
 
 ```ts
   // 灌事件：count 条同属一个 orderId，key 相同 → 全部落同一分区，offset 严格递增
@@ -204,7 +210,13 @@ curl -X POST "http://localhost:3001/kafka/events/2?count=2"
 [notifier-group] kafka order-events 分区2 offset=1 key=2 订单 2 seq=2
 ```
 
-`key=1` 的三条全在**分区 0**，offset 0→1→2，`seq` 也是 1→2→3：分区内严格有序。`key=2` 的两条全在**分区 2**，offset 从 0 重新计数——**offset 是分区内的下标，不是 topic 的全局序号**。两个分区之间谁先谁后没有任何保证，这就是「顺序只在分区内保证」的字面意思。
+| key | 分区 | offset | seq |
+| --- | --- | --- | --- |
+| `1` | 0 | 0 → 1 → 2 | 1 → 2 → 3 |
+| `2` | 2 | 从 0 重新计数 | — |
+
+- 分区内严格有序；**offset 是分区内下标，不是 topic 全局序号**。
+- 分区之间没有先后保证——这就是「顺序只在分区内保证」的字面意思。
 
 消费记录同样落在 Redis 里，可以走网关读回来：
 
@@ -222,7 +234,7 @@ curl "http://localhost:3001/kafka/events?limit=10"
 
 消费端放在 `nest-notifier` 里，但**必须是单独的进程**，入口是 `src/kafka-main.ts`：
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/kafka-main.ts`（运行：`npm run start:kafka`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/kafka-main.ts`（运行：`pnpm start:kafka`）
 
 ```ts
 async function bootstrap() {
@@ -275,11 +287,23 @@ const registeredPatterns = [...this.messageHandlers.keys()];
 await this.consumer.subscribe({ ...consumerSubscribeOptions, topics: registeredPatterns });
 ```
 
-**Kafka 传输器会订阅应用里全部 handler 的 pattern，不区分这个 handler 是给哪个传输器写的**。于是 RMQ 的 `order.paid` 也被当成 Kafka topic 去订阅，而我们关掉了自动建 topic，broker 直接回 `UNKNOWN_TOPIC_OR_PARTITION`。三种解法：给 Kafka 单独一个应用模块 + 单独进程（本工程采用）、把 topic 名和 RMQ pattern 统一命名、或者打开 `KAFKA_AUTO_CREATE_TOPICS_ENABLE`（会凭空多出垃圾 topic）。这不是 Kafka 独有的问题——**一个进程混挂多种传输器时，pattern 空间是共享的**，命名必须全局唯一。
+**故障现象**
+
+- Kafka 传输器订阅应用里全部 handler 的 pattern，不区分 handler 属于哪个传输器。
+- RMQ 的 `order.paid` 也被当成 Kafka topic 订阅。
+- 关掉自动建 topic 后，broker 回 `UNKNOWN_TOPIC_OR_PARTITION`。
+
+| 解法 | 代价 |
+| --- | --- |
+| Kafka 单独应用模块 + 单独进程（本工程采用） | 多一个进程，边界最清晰 |
+| topic 名与 RMQ pattern 统一命名规划 | 需要全局命名约束 |
+| 打开 `KAFKA_AUTO_CREATE_TOPICS_ENABLE` | 凭空多出垃圾 topic |
+
+**一个进程混挂多种传输器时，pattern 空间是共享的**，命名必须全局唯一。
 
 拆开之后 `KafkaAppModule` 只挂 Kafka 的 handler：
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/kafka/kafka-events.controller.ts`（运行：`npm run start:kafka`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/modules/kafka/kafka-events.controller.ts`（运行：`pnpm start:kafka`）
 
 ```ts
 // Kafka 消费端：与 RabbitMQ 消费者分属两个进程
@@ -314,7 +338,9 @@ export class KafkaEventsController {
 }
 ```
 
-装饰器与 RabbitMQ 篇完全一样是 `@EventPattern`，差别全在 `@Ctx() ctx: KafkaContext`：`getPartition()` / `getMessage().offset` / `getMessage().key` 这些**流语义的元信息不在 value 里**，只有 Kafka 传输器会给你这个上下文对象。写 Kafka 消费者却不读 `KafkaContext`，等于放弃了它区别于普通队列的全部信息。
+- 装饰器与 RabbitMQ 篇一样：`@EventPattern`。
+- 差别在 `@Ctx() ctx: KafkaContext`：`getPartition()` / `getMessage().offset` / `getMessage().key` 等**流语义元信息不在 value 里**。
+- 不读 `KafkaContext`，等于放弃了 Kafka 区别于普通队列的全部信息。
 
 启动日志与组分配：
 
@@ -323,11 +349,12 @@ nest-notifier-kafka: Kafka 消费者已启动 | 127.0.0.1:9093 | topic order-eve
 INFO [ConsumerGroup] Consumer has joined the group {"timestamp":"2026-12-04T09:12:10.093Z","logger":"kafkajs","groupId":"notifier-group-server","memberId":"nest-notifier-server-4fad3239-60cf-4cac-a787-460a25ab0c2a","leaderId":"nest-notifier-server-4fad3239-60cf-4cac-a787-460a25ab0c2a","isLeader":true,"memberAssignment":{"order-events":[0,1,2]},"groupProtocol":"RoundRobinAssigner","duration":5339}
 ```
 
-注意 Nest 会把 groupId 拼上 `-server` 后缀（`notifier-group` → `notifier-group-server`），用 `kafka-consumer-groups.sh` 查位点时要写全名。一个消费者拿到全部 3 个分区，因为组里只有它一个成员。
+- Nest 会把 groupId 拼上 `-server` 后缀：`notifier-group` → `notifier-group-server`；用 `kafka-consumer-groups.sh` 查位点要写全名。
+- 当前一个消费者拿到全部 3 个分区，因为组里只有它一个成员。
 
 ## 消费者组：组内瓜分，组间广播
 
-同一个 group 再起第二个进程（`npm run start:kafka`，groupId 相同），触发 rebalance：
+同一个 group 再起第二个进程（`pnpm start:kafka`，groupId 相同），触发 rebalance：
 
 ```
 INFO [ConsumerGroup] Consumer has joined the group {"timestamp":"2026-12-04T09:13:15.297Z","logger":"kafkajs","groupId":"notifier-group-server","memberId":"nest-notifier-server-4fad3239-60cf-4cac-a787-460a25ab0c2a","leaderId":"nest-notifier-server-4fad3239-60cf-4cac-a787-460a25ab0c2a","isLeader":true,"memberAssignment":{"order-events":[0,1]},"groupProtocol":"RoundRobinAssigner","duration":14}
@@ -362,7 +389,7 @@ A 的日志里一条都没有，4 条全在 B：
 新组默认从**最新**位点开始，历史消息读不到；要回放得显式声明 `fromBeginning`（位置在 `subscribe`，见上面的坑）。用一个全新 group 启动：
 
 ```bash
-KAFKA_GROUP_ID=replay-demo KAFKA_FROM_BEGINNING=true npm run start:kafka
+KAFKA_GROUP_ID=replay-demo KAFKA_FROM_BEGINNING=true pnpm start:kafka
 ```
 
 它把 topic 里已有的 9 条消息全部重新读了一遍：
@@ -379,7 +406,9 @@ KAFKA_GROUP_ID=replay-demo KAFKA_FROM_BEGINNING=true npm run start:kafka
 [replay-demo] kafka order-events 分区0 offset=2 key=1 订单 1 seq=3
 ```
 
-`notifier-group` 早就把这 9 条消费完了，`replay-demo` 依然能全量读到——**消息没有被「消费掉」，被推进的只是各自组的 offset**。这就是 RabbitMQ 做不到的事：队列里的消息 ack 之后就删除了，想重放只能靠生产者重发。真实用途是「新上线一个下游系统，需要把过去三个月的事件重算一遍」和「消费逻辑写错了，修完从某个位点重跑」。
+- `notifier-group` 已消费完 9 条，`replay-demo` 仍能全量读到：**消息没被「消费掉」，推进的只是各组的 offset**。
+- RabbitMQ 做不到：消息 ack 后即删除，想重放只能靠生产者重发。
+- 用途：新下游系统重算历史事件、消费逻辑修完后从某位点重跑。
 
 顺序上也能再看一次分区语义：分区 2 的 6 条整体排在分区 0 的 3 条前面，但每个分区内部 offset 依旧递增——**跨分区没有全局顺序**，需要全局有序就只能用 1 个分区（也就放弃了并行）。
 
@@ -389,4 +418,10 @@ KAFKA_GROUP_ID=replay-demo KAFKA_FROM_BEGINNING=true npm run start:kafka
 - 需要「按 offset 回放 + 高吞吐 + 分区并行」→ Kafka。
 - 只是「单服务内的延迟/重试任务」→ BullMQ。
 
-本工程的选择：支付事件用 RabbitMQ（业务事件、独立通知服务），发货任务用 BullMQ（延迟任务），Kafka 是这条**只用来演示流语义的对照链路**——业务主流程一条都没走它。**不要为了「技术栈齐全」上 Kafka**：多一套 Broker、分区规划、offset 运维与监控，成本远高于一个业务事件队列；等真的出现「需要回放的事件流」或「吞吐成为瓶颈」再引入。上面三段实测就是判断依据——如果你的需求里没有「回放」「分区并行」「同一 key 有序」这三件事，Kafka 带来的只有运维负担。
+| 场景 | 选择 |
+| --- | --- |
+| 支付事件（业务事件） | RabbitMQ + 独立通知服务 |
+| 发货任务（延迟任务） | BullMQ |
+| 分区有序 / offset 回放演示 | Kafka 对照链路，业务一条不走 |
+
+**不要为了「技术栈齐全」上 Kafka**：多一套 Broker、分区规划、offset 运维与监控，成本远高于一个业务事件队列。判断依据就是上面三段实测——需求里没有「回放」「分区并行」「同一 key 有序」，Kafka 只带来运维负担。

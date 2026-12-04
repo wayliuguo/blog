@@ -1,11 +1,13 @@
 # TCP
 
-TCP 是 NestJS 内置的传输器，零额外依赖，用来跑通微服务的最小闭环：一个 pattern、一次 `send`、一个回包。通信模型、传输器选型与网关架构见 [微服务](./微服务.md)。
+- **定位**：NestJS 内置传输器，零额外依赖。
+- **最小闭环**：一个 pattern、一次 `send`、一个回包。
+- 通信模型、传输器选型与网关架构见 [微服务](./微服务.md)。
 
 ## 依赖
 
 ```bash
-npm i --save @nestjs/microservices
+pnpm add @nestjs/microservices
 ```
 
 TCP 装完即可用。RabbitMQ 的服务端还要额外装 `amqp-connection-manager`（只装 `amqplib` 会在启动时抛模块缺失）——「换传输器要重配依赖」的第一个具体例子。
@@ -22,7 +24,7 @@ TCP 装完即可用。RabbitMQ 的服务端还要额外装 `amqp-connection-mana
 
 ### 纯微服务：不 listen()
 
-> 摘自 `./code/NestJS 专题/nest-order-service/src/main.ts`（运行：`npm run start`）
+> 摘自 `./code/NestJS 专题/nest-order-service/src/main.ts`（运行：`pnpm start`）
 
 ```ts
   // 纯微服务：create 之后不调用 listen()，本进程不监听任何 HTTP 端口，只收发消息
@@ -43,7 +45,10 @@ TCP 装完即可用。RabbitMQ 的服务端还要额外装 `amqp-connection-mana
   await app.startAllMicroservices();
 ```
 
-`await app.init()` 这行是踩出来的：漏掉它，服务照常启动、消息照常收发，但定时任务一个都不跑——`GET /schedule/last-runs` 一直返回 `{}`。`onApplicationBootstrap` 钩子由 `init()` 触发，`listen()` 内部会调它，纯微服务没人调，只能自己补。
+`await app.init()` 是踩出来的：
+
+- 漏掉它：服务照常启动、消息照常收发，但定时任务一个都不跑，`GET /schedule/last-runs` 一直返回 `{}`。
+- 原因：`onApplicationBootstrap` 由 `init()` 触发；`listen()` 内部会调它，纯微服务没人调，只能自己补。
 
 启动日志：
 
@@ -55,7 +60,7 @@ nest-order-service: TCP :4001 | DB nest_orders | 库存经 gRPC 调 nest-invento
 
 同一个服务可以按调用方的需要提供多种传输器。库存服务对网关暴露 TCP（商品 CRUD），对订单服务暴露 gRPC（库存预占）：
 
-> 摘自 `./code/NestJS 专题/nest-inventory-service/src/main.ts`（运行：`npm run start`）
+> 摘自 `./code/NestJS 专题/nest-inventory-service/src/main.ts`（运行：`pnpm start`）
 
 ```ts
   // TCP：对网关提供 products 的 CRUD 查询（pattern 形式）
@@ -81,7 +86,7 @@ nest-order-service: TCP :4001 | DB nest_orders | 库存经 gRPC 调 nest-invento
 
 ### 纯消费端：createMicroservice
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`（运行：`npm run start:dev`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`（运行：`pnpm start:dev`）
 
 ```ts
 async function bootstrap() {
@@ -138,7 +143,7 @@ export class StatsController {
 
 调用端（网关）：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/proxy/orders.controller.ts`
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/orders/orders.controller.ts`
 
 ```ts
   @Get('stats')
@@ -161,13 +166,21 @@ curl http://localhost:3001/products
 {"code":0,"data":[{"id":1,"name":"机械键盘","price":"299.00","stock":0,"createdAt":"2026-12-03T20:09:27.000Z"},{"id":2,"name":"无线鼠标","price":"99.50","stock":114,"createdAt":"2026-12-03T20:09:27.000Z"},{"id":3,"name":"显示器支架","price":"159.00","stock":45,"createdAt":"2026-12-03T20:09:27.000Z"}],"message":"success"}
 ```
 
-链路：`GET /orders/stats`（网关 HTTP :3001）→ `send('stats.orders')` → TCP :4001 → 订单服务 `@MessagePattern` 查 `nest_orders` → 原路回包。`GET /products` 同理，落到库存服务的 TCP :50052。统计 SQL 与商品数据都在**别的进程、别的库**里，网关只剩一行 `send`。
+调用链：
+
+```
+GET /orders/stats（网关 HTTP :3001）
+  → send('stats.orders') → TCP :4001
+  → 订单服务 @MessagePattern 查 nest_orders → 原路回包
+```
+
+`GET /products` 同理，落到库存服务 TCP :50052。统计 SQL 与商品数据都在**别的进程、别的库**里，网关只剩一行 `send`。
 
 ## 客户端注册：ClientsModule
 
 网关把全部下游地址收在一个全局模块里：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/micro/micro-clients.module.ts`
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/micro-clients/micro-clients.module.ts`
 
 ```ts
 // 网关的下游客户端清单：TCP 连两个业务服务，gRPC 连库存服务
@@ -210,7 +223,7 @@ export class MicroClientsModule {}
 - 静态配置用 `register`，配置来自 ConfigService 用 `registerAsync`；
 - `registerAsync` 传数组时，**每个条目各自带 `useFactory` 与 `inject`**，不能在外层写一次 `inject` 再返回数组（TS 直接报 `TS2353`）。
 
-下游服务自己也会有客户端：订单服务要调库存（gRPC）、要发事件（RMQ），见 `nest-order-service/src/clients/clients.module.ts`。客户端不是网关专属，谁调用谁注册。
+下游服务自己也会有客户端：订单服务要调库存（gRPC）、要发事件（RMQ），见 `nest-order-service/src/modules/clients/clients.module.ts`。客户端不是网关专属，谁调用谁注册。
 
 `send` 与 `emit` 的分工：
 
@@ -223,7 +236,11 @@ export class MicroClientsModule {}
 
 ## 两个跨传输器的行为
 
-**异常回传：HTTP 异常过不了 RPC 边界。** 处理端直接抛 `HttpException` / `NotFoundException`，TCP 传输器会把它压成一句 `Internal server error`，状态码和消息全丢，网关只能兜成 502：
+**异常回传：HTTP 异常过不了 RPC 边界。**
+
+- 处理端直接抛 `HttpException` / `NotFoundException`；
+- TCP 传输器压成一句 `Internal server error`，状态码与消息全丢；
+- 网关只能兜成 502：
 
 ```
 {"code":502,"message":"Internal server error","timestamp":"2026-12-04T03:38:37.139Z","path":"/products"}
@@ -272,4 +289,6 @@ curl -X POST http://localhost:3001/orders/1/pay
 
 ## 适用边界
 
-TCP 适合框架内部拆分、pattern 数量少、无跨语言需求的调用。它没有接口契约（pattern 是裸字符串，改了对端不知道）、没有认证、没有流量治理。跨语言或要求接口稳定 → [gRPC](./gRPC.md)；不要结果的通知类消息 → [RabbitMQ](./RabbitMQ.md)。
+- **适合**：框架内部拆分、pattern 数量少、无跨语言需求。
+- **没有**：接口契约（pattern 是裸字符串，改了对端不知道）、认证、流量治理。
+- 跨语言或接口稳定 → [gRPC](./gRPC.md)；不要结果的通知类消息 → [RabbitMQ](./RabbitMQ.md)。
