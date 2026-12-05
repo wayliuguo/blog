@@ -2,16 +2,9 @@
 
 ## 1. src 和 href 的区别
 
-**一句话：src 嵌入资源（替换元素内容），href 建立关联（引用外部资源）。**
-
-| | 作用 | 是否阻塞 HTML 解析 | 典型标签 |
-| --- | --- | --- | --- |
-| `src` | 将资源**嵌入**当前标签位置 | 仅**同步 script** 阻塞（加载+执行完才继续解析）；img/video 等并行下载不阻塞 | script / img / iframe |
-| `href` | 建立当前文档与资源的**关联** | 不阻塞 | link / a |
-
-- 推论：
-  - script 放底部或加 defer/async，就是为了规避 src 阻塞；
-  - CSS 用 `<link>` 而非 `@import`——@import 在 CSS 内部发起请求，串行链更长。
+- `src` 是引入资源，浏览器会去获取、嵌入这个资源，同步script阻塞页面
+- `href` 是建立链接关系，告诉浏览器这是一个资源地址，不会立刻加载资源，不阻塞页面
+- a`、`link` 用 `href`；`img`、`script`、`video` 用 `src
 
 ## 2. 对 HTML 语义化的理解
 
@@ -30,29 +23,38 @@
 
 ## 3. script 标签中 defer 和 async 的区别
 
-| 加载方式 | 加载阶段 | 执行时机 | 多脚本顺序 |
-| --- | --- | --- | --- |
-| 无属性 | **阻塞** HTML 解析 | 加载完立即执行 | 按文档顺序 |
-| `defer` | 与解析**并行** | 解析完成后、`DOMContentLoaded` 之前 | **保证按文档顺序** |
-| `async` | 与解析**并行** | 加载完立即执行 | **不保证**（谁先加载完谁先执行） |
-
-- 一句话：**defer = 并行加载、延后按序执行；async = 并行加载、立即乱序执行**。
+- `defer` 和 `async` 都可以让脚本下载不阻塞 HTML 解析
+- 区别在于：
+  - `async` 下载完成就立刻执行，顺序不确定
+  - `defer` 下载完不马上执行，等到 HTML 解析完成、DOMContentLoaded 之前按标签顺序执行
 
 ## 4. 常用的 meta 标签
 
-| meta | 作用 |
-| --- | --- |
-| `charset="UTF-8"` | 编码（放 head 最前，让解析器尽早确定编码） |
-| `name="viewport"` | 移动端视口适配 |
-| `name="keywords"` / `name="description"` | SEO 关键词 / 页面描述 |
-| `name="robots"` | 控制爬虫索引与链接跟踪（index/nofollow…） |
-| `http-equiv="refresh"` | 页面重定向/刷新（少用） |
+- **charset**：特殊简写，指定文档字符编码
 
-- viewport 常用参数：`width=device-width`、`initial-scale`、`maximum-scale`、`user-scalable`。
-- **head 里还有**：
-  - Open Graph / Twitter Card：控制社交平台分享卡片；
-  - `<link rel="canonical">`：多 URL 同内容时指定权威地址，避免 SEO 权重分散；
-  - `theme-color`：PWA 浏览器 UI 配色。
+  ```
+  <meta charset="UTF-8">
+  ```
+
+- **name + content**：自定义元数据（SEO、爬虫、设备）
+
+  ```
+  <meta name="description" content="页面介绍">
+  ```
+
+- `keywords`：页面关键词，现在权重很低
+
+  ```
+  <meta name="keywords" content="js,前端">
+  ```
+
+- `viewport`：移动端最重要，控制视口，做响应式
+
+  ```
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  ```
+
+  
 
 ## 5. HTML5 有哪些更新
 
@@ -69,46 +71,94 @@
 
 ## 6. iframe 的优点和缺点
 
-iframe：在当前页面内嵌另一个文档的行内框架。
-
-- **优点**：
-  - **隔离性**：天然样式/脚本隔离，加载慢内容（广告/第三方）不影响主页面；可跨子域通信；
-  - 脚本可并行下载，不与主页面资源争抢执行。
-- **缺点**：
-  - **阻塞主页面 onload 事件**（onload 不触发会影响某些初始化逻辑与 performance 统计）；
-  - 爬虫不索引其内容，**不利 SEO**；
-  - 多 iframe 难管理、内存开销大。
-
-- **现代实践（追问）**：
-  - `loading="lazy"`：延迟屏外 iframe；
-  - `sandbox`：白名单收权（禁脚本/表单/同源）；
-  - `allow`：按需授予权限；
-  - SEO 敏感页慎用（爬虫不索引其内容）。
+- 优点：可以隔离独立页面、复用组件、嵌入第三方内容
+- 缺点：会增加 HTTP 请求、阻塞页面加载、破坏路由和历史栈，存在安全风险，也不利于 SEO
 
 ## 7. 资源提示：preload / prefetch / preconnect / dns-prefetch
 
-考察点在「什么时候用哪个」：
-
-| 提示 | 作用 | 典型场景 |
-| --- | --- | --- |
-| `preconnect` | 提前完成 DNS + TCP + TLS 建连 | 第三方字体 CDN、API 域名 |
-| `dns-prefetch` | 只提前 DNS 解析（preconnect 的兜底） | 不支持 preconnect 的浏览器 |
-| `preload` | **当前页马上要用**，提前高优加载 | 关键字体、首屏大图、关键 CSS |
-| `prefetch` | **将来可能用**，空闲时低优预取 | 下一页路由 chunk |
-| `modulepreload` | 预加载并解析 ES module 依赖图 | Vite 构建自动注入 |
-
-- **高频陷阱**：
-  - preload 字体必须带 `crossorigin`（同源也要），否则走 CORS 模式会**二次下载**；
-  - preload 滥用会挤占关键资源带宽，反而拖慢 LCP。
+- `preconnect` ：提前完成 DNS + TCP + TLS 建连
+- `dns-prefetch`：只提前 DNS 解析（preconnect 的兜底）
+- `preload`：**当前页马上要用**，提前高优加载
+- `prefetch`：**将来可能用**，空闲时低优预取
+- `modulepreload`：浏览器原生标准，提前下载模块，并且解析、编译，存入模块映射表
 
 ## 8. 跨标签页通信有哪些方式
 
-| 方式 | 适用面 |
-| --- | --- |
-| `localStorage` + `storage` 事件 | 同源轻量方案；**触发变化的页自己不收到**事件 |
-| `BroadcastChannel` | 同源广播，现代首选，API 直观 |
-| `SharedWorker` | 多标签共享一个 Worker，集中状态/中转 |
-| `postMessage`（window） | 跨窗口（iframe/新开窗），**可跨域**，需校验 origin |
-| WebSocket / SSE | 需服务端中转（多端同步） |
+1. **Broadcast Channel AP**
 
-- Cookie + setInterval 轮询：过时方案，提及用于对比。
+   ```
+   // 标签页A
+   const bc = new BroadcastChannel('channel-name');
+   bc.postMessage({ type: 'hello' });
+   
+   // 标签页B
+   const bc = new BroadcastChannel('channel-name');
+   bc.onmessage = (e) => { console.log(e.data) };
+   
+   ```
+
+2. **localStorage + storage 事件**
+
+   ```
+   // 一个页面写 localStorage
+   localStorage.setItem('msg', 'xxx');
+   // 其他同源页面监听 storage
+   window.addEventListener('storage', e => {
+     console.log(e.key, e.newValue);
+   })
+   ```
+
+3. **window.open + postMessage**
+
+   必须是**当前页面主动打开**的窗口；如果是用户手动新开标签页，拿不到对方 window 对象；可以跨域（要指定正确 targetOrigin）
+
+   ```
+   const win = window.open('xxx.html');
+   win.postMessage(data, '*');
+   ```
+
+4. `SharedWorker`
+
+   主页面通过 `new SharedWorker` 连接，用 `port` 收发消息；worker 内部监听 `connect` 拿到端口，每个页面是独立 port，可以广播给所有连接页面。适合多标签页状态同步
+
+   ```
+   // main.js
+   const worker = new SharedWorker('./shared-worker.js');
+   // 拿到通信端口
+   const port = worker.port;
+   
+   // 接收 worker 消息
+   port.onmessage = (e) => {
+     console.log('收到消息：', e.data);
+   };
+   
+   // 向 shared worker 发送消息
+   port.postMessage({ msg: '来自标签页' });
+   
+   // 报错监听
+   worker.onerror = (err) => {
+     console.error(err);
+   };
+   
+   
+   // shared-worker.js
+   const ports = [];
+   
+   // 有新页面连接时触发
+   self.onconnect = (e) => {
+     const port = e.ports[0];
+     ports.push(port);
+   
+     // 监听这个页面发来的消息
+     port.onmessage = (ev) => {
+       console.log('worker 收到：', ev.data);
+       // 广播给所有连接的标签页
+       ports.forEach(p => {
+         p.postMessage('广播：' + ev.data.msg);
+       });
+     };
+   
+     // 启动端口
+     port.start();
+   };
+   ```

@@ -2,43 +2,44 @@
 
 ## 1. 隐藏元素的方法有哪些
 
-| 方式 | 占据空间 | 响应事件 | 是否触发重排 |
-| --- | --- | --- | --- |
-| `display: none` | 否 | 否 | 是（从渲染树移除） |
-| `visibility: hidden` | 是 | 否 | 否（只重绘） |
-| `opacity: 0` | 是 | **是** | 否（走合成层） |
-| `position: absolute` 移出视口 | 否（脱离文档流） | 是 | 是 |
-| `transform: scale(0)` | 是 | 否 | 否 |
-| `clip-path` / `clip` | 是 | 否 | 否 |
+- `display: none`不占空间、不响应事件、会重排
 
-- 记忆主线：**display none 彻底消失；visibility 占位但不可交互；opacity 占位且可交互**（透明但还在）。
-- 追问：`visibility: hidden` 的子元素设 `visibility: visible` 可单独显示，display/opacity 做不到；读屏（无障碍）对三者的可访问性表现也不同——display none 读屏跳过，opacity: 0 仍可被读到并可聚焦。
+- `visibility: hidden`：占空间，不响应事件，不重排
+
+- `opacity: 0`：占空间，响应事件，不重排（走合成层）
+
+- `position: absolute` 移出视口：脱离文档流、响应事件、会重排
+
+- `transform: scale(0)`：占空间，不响应事件，不重排（走合成层）
+
+- `clip-path` / `clip`：占空间，不响应事件，不重排
+
+  ```
+  .hide { clip-path: inset(100%); }
+  ```
+
+- z-index 
 
 ## 2. 对盒模型的理解
 
-- **组成**：content → padding → border → margin。
-- **两种模型**（width/height 包含范围不同）：
-
-| | width 包含 | box-sizing |
-| --- | --- | --- |
-| 标准盒模型 | 仅 content | `content-box`（默认） |
-| IE（怪异）盒模型 | content + padding + border | `border-box` |
-
-- **实践**：项目统一 `* { box-sizing: border-box }`——写 width 时所见即所得，不必心算 padding/border 加成。
+- CSS 盒模型分为标准盒模型和 IE 怪异盒模型
+- 标准盒模型 `width` 只代表内容区宽度，总宽 = content + padding + border + margin
+- `box-sizing: border-box` 是怪异盒，`width` 包含 content、padding、border
 
 ## 3. 对 BFC 的理解，如何创建 BFC
 
-- **定义**：块级格式化上下文——一块独立的布局区域，内部元素按规则布局，**不影响外部**。
+- **定义**：块级格式化上下文，是一块独立的布局区域，内部外部布局互不影响
 - **触发条件**（满足其一）：
   - 根元素；
   - `float` ≠ none；
   - `position`: absolute / fixed；
   - `display`: inline-block / table-cell / flex / **flow-root**（专治 BFC 的新值，无副作用）；
   - `overflow`: hidden / auto / scroll。
-BFC 有 3 个核心特性：
-1. **BFC 内部，垂直方向的 margin 会发生 margin 折叠**（同一个 BFC 里，相邻块 margin 合并）
-2. **BFC 不会和浮动元素重叠**（经典：两栏自适应布局原理）
-3. **计算 BFC 的高度时，里面的浮动元素也会被算进去！**
+- BFC 有 3 个核心特性：
+  1. **BFC 内部，垂直方向的 margin 会发生 margin 折叠**
+  1. **BFC 不会和浮动元素重叠**（经典：两栏自适应布局原理）
+  1. **计算 BFC 的高度时，里面的浮动元素也会被算进去！**
+
 
 三个场景对应的例子（都可实际跑通）：
 
@@ -73,63 +74,61 @@ BFC 有 3 个核心特性：
 
 ## 4. 清除浮动的方案
 
-浮动导致的问题：父元素**高度塌陷**、后续元素环绕。
+- 浮动的问题：子元素 `float` 脱离文档流，父容器高度塌陷
 
-- **方案对比**：
-  - 末尾空 div + `clear: both`：简单但多无意义标签；
-  - **伪元素法（主流）**：
-    ```css
-    .clearfix::after {
+- 方案
+
+  - display: flow-root
+
+    ```
+    .father {
+      display: flow-root;
+    }
+    ```
+
+  - 伪元素 clear: both（传统工程最常用）
+
+    ```
+    .father::after {
       content: "";
       display: block;
       clear: both;
     }
+    
     ```
-  - 父元素 `overflow: hidden`：触发 BFC 包住浮动，副作用是裁溢出；
-  - 父元素 `display: flow-root`：现代首选，无副作用；
-  - 直接不用浮动：flex/grid 布局替代（浮动本为文字环绕设计，做布局是历史用法）。
+
+  - 父容器开启 BFC（overflow 系列）
+
+    ```
+    .father {
+      overflow: hidden;
+    }
+    ```
+
+  - 空标签 clear（不推荐）
+
+    ```
+    <div class="father">
+      <div class="float-item"></div>
+      <div style="clear: both;"></div>
+    </div>
+    
+    ```
 
 ## 5. position 的属性有哪些，区别是什么
 
-| 值 | 定位基准 | 是否脱离文档流 |
-| --- | --- | --- |
-| `static` | 默认，正常文档流，忽略 top/left/z-index | 否 |
-| `relative` | **自身原位置**偏移 | 否（保留占位） |
-| `absolute` | **最近的非 static 祖先** | 是 |
-| `fixed` | 视口 viewport | 是 |
-| `sticky` | 正常流内，滚动过**阈值**后按 `top` 等粘住 | 否（占位保留） |
-
-- `absolute` 的定位基准找不到非 static 祖先时，退化为相对**初始包含块**（html）。
-- `fixed` 的坑：祖先带 `transform` / `filter` / `will-change` 时，fixed 会改为相对该祖先定位（层叠上下文改变包含块）——移动端弹窗内 fixed 失灵的常见根因。
-- `sticky` 必须指定 `top/right/bottom/left` 之一才生效；父容器 overflow: hidden 会让其失效。
+- `static` 默认，正常文档流；
+- `relative` 相对自身原位置偏移，保留占位；
+- `absolute` 相对于最近非 static 定位祖先定位，脱离文档流；
+- `fixed` 相对视口，脱离文档流；
+- `sticky` 粘性定位，滚动到阈值前是相对，达到阈值后固定，保留占位逻辑
 
 ## 6. 如何实现水平垂直居中
 
-- **结论：flex 一行搞定，是默认答案**：
-
-```css
-.parent {
-  display: flex;
-  justify-content: center;  /* 水平 */
-  align-items: center;      /* 垂直 */
-}
-```
-
-- 其他方案（面试要求说 3 种以上）：
-  - **grid**：`place-items: center`（最短写法）；
-  - **absolute + transform**（不知道子元素尺寸也能用）：
-    ```css
-    .child {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-    }
-    ```
-  - absolute + `margin: auto`（子元素需定宽高）；
-  - absolute + 负 margin（需知道子元素具体尺寸，硬编码不推荐）；
-  - 文本类：`text-align: center` + `line-height` 等于高度（仅单行文本）。
-- 追问：absolute+transform 不需知道宽高（translate 百分比相对自身）；transform 触发合成不重排，动画场景更优。
+-  flex，父容器 `display:flex; justify-content:center; align-items:center`，最简单；
+- grid，`place-items:center`；
+- 绝对定位 + `transform: translate(-50%,-50%)`，宽高不定也能用；
+- 绝对定位 + `margin:auto`；
 
 ## 7. Flex 布局了解过吗
 
@@ -140,15 +139,13 @@ BFC 有 3 个核心特性：
   - `flex-wrap`：是否换行；
   - `align-content`：多行时的整体对齐。
 - **项目属性**：
-  - `flex: 1` = `flex: 1 1 0%`（**grow 放大、shrink 缩小、basis 基准 0**）——剩余空间全分给该项；
-  - `flex: auto` = `1 1 auto`（基准为内容宽，再分配剩余）；
-  - `flex: none` = `0 0 auto`（不伸缩，固定内容尺寸）；
-  - `align-self`：单个项目覆盖 align-items；
-  - `order`：调整排列顺序（默认 0，小的在前）。
-- **高频追问**：
-  - `flex-basis` 与 `width`：basis 优先于 width（主轴上），`flex-basis: auto` 才回退看 width；
-  - `flex: 1` 与 `flex: auto` 的区别：前者 basis=0 各项**等分**容器，后者 basis=auto 先按内容再分剩余；
-  - 三属性简写省略的默认值：grow=1、shrink=1、basis=0%（`flex: 2` 即 2 1 0%）。
+  - `flex-grow`：放大比例，剩余空间怎么分，默认 0（不放大）
+  - `flex-shrink`：缩小比例，空间不够时收缩权重，默认 1（可缩小）
+  - `flex-basis`：主轴方向基准尺寸，替代 width/height 优先，默认 `auto`
+  - flex 简写：`flex: grow shrink basis`
+    - `flex: 1` 等价 `1 1 0%`，均分剩余空间（高频）
+  - `align-self`：单独控制该项目交叉轴对齐，覆盖 `align-items`
+  - `order`：排序，数值越小越靠前，默认 0
 
 ## 8. 两栏 / 三栏布局（左右固定、中间自适应）
 
@@ -167,29 +164,15 @@ BFC 有 3 个核心特性：
 
 ## 9. 回流与重绘
 
-- **回流（reflow / re-layout）**：几何属性变化（宽高、位置、增删节点、读 offsetTop 等）→ 重新计算布局，**开销大**，且可能级联（父变子变）。
-- **重绘（repaint）**：仅视觉属性变化（color、background、visibility）→ 重新绘制，不重排，开销较小。
-- **composite（合成）**：`transform` / `opacity` 只触发合成（GPU 层），**不回流不重绘**——动画首选。
-- **为什么用 translate 而不是定位改位置**：
-  - top/left 改动触发回流 → 重绘 → 合成，全流程走一遍；
-  - transform 直接在合成层完成，CPU 不参与布局计算，动画更流畅。
-- **减少回流的实践**：
-  - 批量改样式（加 class 而非逐条改 style）；
-  - 读写分离：先批量读布局信息（offsetTop），再批量写——避免读写交替造成**强制同步布局**；
-  - 频繁动画的元素 `position: absolute` / `fixed` 脱离文档流，缩小回流范围；
-  - 复杂动画用 transform/opacity；必要时 `will-change` 提前建层（别滥用，图层多了反而吃内存）。
+- 回流（重排）是元素几何尺寸、位置发生变化，浏览器重新计算布局；
+- 重绘是外观样式改变，不影响布局，只重新绘制像素。
+- 回流一定伴随重绘，重绘不一定回流。
+- 尽量减少频繁 DOM 操作，批量修改、用 transform 做动画，避开主线程开销
 
 ## 10. transition 与 animation 的区别
 
-| | transition | animation |
-| --- | --- | --- |
-| 触发 | 需要**状态变化**（hover、class 切换） | 可自动播放 |
-| 关键帧 | 只有起止两个状态 | `@keyframes` 任意多帧 |
-| 循环/方向 | 不支持 | 支持 `infinite` / `alternate` / 暂停 |
-| JS 控制 | 简单（改属性即触发） | 复杂（play state / Web Animations API） |
-| 事件 | `transitionend` | `animationend` / `animationiteration` |
-
-- 选型：交互反馈（hover、展开收起）用 transition；自动播放、多帧编排、循环动效用 animation。
+- `transition` 是过渡，需要触发条件，只能从一个状态到另一个状态；
+- `animation` 是关键帧动画，不需要触发，可设置多段状态、循环、延迟、播放方向，自由度更高。
 
 ## 11. 常见的 CSS 布局单位
 
@@ -210,10 +193,41 @@ BFC 有 3 个核心特性：
 ## 13. 如何解决 1px 问题
 
 - **原因**：CSS 的 1px 在 DPR=2 的屏上用 2 个物理像素渲染，视觉偏粗——CSS 像素 ≠ 物理像素。
+
 - **方案**：
-  - **伪元素 + scale（主流）**：`::after` 画 1px 边框再 `transform: scaleY(0.5)`（或整体 scale(0.5)），物理像素级精度，推荐；
-  - 直接写 `0.5px`：Safari/Firefox 支持度参差，低版本浏览器直接忽略（变无边框）；
-  - **viewport 缩放**：`initial-scale = 1/DPR` 整页缩放——1px 精确了，但文字图片也被无差别缩小，副作用大（老项目 rem 方案里常见，新项目少用）。
+  
+  - transform 缩放（业务首选）
+  
+    - DPR=2 时 scale 0.5；DPR=3 时 scale (1/3)，可以通过 JS 读取 `window.devicePixelRatio` 动态设置
+    - 优点：效果稳定；缺点：要处理四边、圆角会麻烦一点
+  
+    ```
+    .border-1px {
+      position: relative;
+    }
+    .border-1px::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 200%;
+      height: 200%;
+      border: 1px solid #333;
+      transform: scale(0.5);
+      transform-origin: 0 0;
+      pointer-events: none;
+    }
+    
+    ```
+  
+  - viewport 方案（旧方案，现在少用）
+  
+    直接缩小整体视口，代价很大：页面整体缩放，很多布局、点击、第三方组件容易出问题，不推荐新项目
+  
+    ```
+    <meta name="viewport" content="width=device-width, initial-scale=0.5, maximum-scale=0.5, minimum-scale=0.5">
+    
+    ```
 
 ## 14. 如何判断元素进入可视区域
 
