@@ -1,0 +1,20 @@
+{
+  "name": "decorator-metadata",
+  "version": "1.0.0",
+  "description": "装饰器与元数据：TypeScript 装饰器、reflect-metadata、design:paramtypes 最小可跑示例",
+  "license": "MIT",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start": "ts-node src/decorator-basics.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.3"
+  }
+}

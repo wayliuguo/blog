@@ -423,8 +423,6 @@ try {
 
 事务的三个动作缺一不可：`pool.getConnection()` 从池里**独占**一条连接（事务的所有语句必须走同一连接，混用池连接等于没开事务）→ `beginTransaction()` → 最后 `commit()` 或 `rollback()`，无论哪条路都 `release()` 把连接还回池。回滚那次 alice/bob 的余额分毫未动，提交那次才是真实的 -30/+30。
 
-> 项目实践里「订单 + 库存扣减」就是这套写法的完全体，见 `./项目实践 04 订单、库存与支付`。
-
 ## 操作 Redis：ioredis
 
 Redis 的标配驱动是 `ioredis`（`node-redis` 也可以，但 ioredis 的 API 更顺手、对集群/哨兵支持更全）。这一节同样讲三件事：**连接、缓存读写（TTL）、接口限流**。
@@ -537,7 +535,7 @@ app.get('/articles/:id', async (req, res, next) => {
 })
 ```
 
-唯一的坑：**Express 5 之前的 async 处理器抛异常不会被自动接住**，要么 `try/catch` 后 `next(err)`，要么用 `express-async-errors` 这类补丁（Express 5 已修复，async 异常会自动进错误处理链）。项目实践里会统一用封装好的 `asyncHandler` 规避这个问题。
+唯一的坑：**Express 5 之前的 async 处理器抛异常不会被自动接住**，要么 `try/catch` 后 `next(err)`，要么用 `express-async-errors` 这类补丁（Express 5 已修复，async 异常会自动进错误处理链）。工程里建议统一用封装好的 `asyncHandler` 规避这个问题。
 
 ## Express 与 NestJS 的对比
 
@@ -551,7 +549,7 @@ app.get('/articles/:id', async (req, res, next) => {
 
 ## 配套代码
 
-本篇每个代码块都逐字摘自仓库 `node/Express/code/Express 基础`（真实 `express` / `mysql2` / `ioredis`，不是重实现），每个脚本跑完会自己打请求/查库并打印真实结果。完整的工程化落地见 `code/Express 电商项目`（项目实践系列）。
+本篇每个代码块都逐字摘自仓库 `node/Express/code/Express 基础`（真实 `express` / `mysql2` / `ioredis`，不是重实现），每个脚本跑完会自己打请求/查库并打印真实结果。
 
 | 文件 | 对应小节 | 演示什么 |
 | --- | --- | --- |

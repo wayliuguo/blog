@@ -64,7 +64,7 @@ export class UsersController {
 }
 ```
 
-容器是怎么把依赖递归造出来、又为什么默认单例的，见[《IoC 与依赖注入原理》手写容器一节](/node/NestJS%20原理/IoC%20与依赖注入原理)；本篇只关注怎么用。
+本篇只关注怎么用：注册 Provider、跨模块导出导入、注入令牌与作用域。容器内部怎么递归造依赖、为什么默认单例，不在本篇展开。
 
 ## 注入令牌：类、字符串、Symbol
 
@@ -164,7 +164,7 @@ export class CacheService {
 |:---|:---|:---|:---|
 | 类 | `{ provide: GreetingService, useClass: GreetingService }`（或直接写在 `providers` 里） | `constructor(private readonly svc: GreetingService)` | 绝大多数场景，默认按类型注入 |
 | 字符串 | `{ provide: 'CACHE_OPTIONS', useValue: options }` | `@Inject('CACHE_OPTIONS') options` | 配置对象、第三方实例；建议常量化防拼错 |
-| Symbol | `{ provide: CONFIG, useValue: {...} }`（`export const CONFIG = Symbol('CONFIG')`） | `@Inject(CONFIG) config` | 天然不冲突，适合库代码，示例见[专题篇](/node/NestJS%20原理/IoC%20与依赖注入原理) |
+| Symbol | `{ provide: CONFIG, useValue: {...} }`（`export const CONFIG = Symbol('CONFIG')`） | `@Inject(CONFIG) config` | 天然不冲突，适合库代码 |
 
 `useClass` / `useValue` / `useFactory` 是"令牌怎么造"，和令牌类型是两件事——上面的对照表按令牌分，声明方式在两种 `forRoot` 里各演示了一种。
 

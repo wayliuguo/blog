@@ -122,31 +122,8 @@ export default [
                     {
                         text: '原理',
                         collapsed: false,
-                        items: [
-                            { text: 'IoC 与依赖注入原理', link: '/node/NestJS%20原理/IoC%20与依赖注入原理' },
-                            { text: 'NestJS 源码分析', link: '/node/NestJS%20原理/NestJS%20源码分析' }
-                        ]
+                        items: [{ text: '装饰器与元数据', link: '/node/NestJS%20装饰器与元数据/装饰器与元数据' }]
                     }
-                ]
-            }
-        ]
-    },
-    {
-        text: '项目实践',
-        collapsed: false,
-        items: [
-            {
-                text: '访客预约门禁系统（NestJS 全栈单项目）',
-                collapsed: false,
-                items: [
-                    { text: '01 项目总览与表设计', link: '/node/项目实践/01 项目总览与表设计' },
-                    { text: '02 认证与 RBAC 数据权限', link: '/node/项目实践/02 认证与 RBAC 数据权限' },
-                    { text: '03 访客预约与审批流', link: '/node/项目实践/03 访客预约与审批流' },
-                    { text: '04 核销：临时二维码与扫码', link: '/node/项目实践/04 核销：临时二维码与扫码' },
-                    { text: '05 定时任务：失效、提醒与归档', link: '/node/项目实践/05 定时任务：失效、提醒与归档' },
-                    { text: '06 消息队列：Bull 异步化', link: '/node/项目实践/06 消息队列：Bull 异步化' },
-                    { text: '07 WebSocket 推送与接口限流', link: '/node/项目实践/07 WebSocket 推送与接口限流' },
-                    { text: '08 微服务拆分与收尾', link: '/node/项目实践/08 微服务拆分与收尾' }
                 ]
             }
         ]
@@ -155,35 +132,8 @@ export default [
         text: '部署与运维',
         collapsed: true,
         items: [
-            {
-                text: '通用基础',
-                collapsed: true,
-                items: [
-                    { text: '环境管理与配置', link: '/node/部署与运维/环境管理与配置' },
-                    { text: '日志体系', link: '/node/部署与运维/日志体系' },
-                    { text: '数据库迁移与发布', link: '/node/部署与运维/数据库迁移与发布' },
-                    { text: 'CI-CD 自动化部署', link: '/node/部署与运维/CI-CD 自动化部署' },
-                    { text: '生产部署实战', link: '/node/部署与运维/生产部署实战' }
-                ]
-            },
-            {
-                text: 'PM2',
-                collapsed: true,
-                items: [{ text: 'PM2 进程管理', link: '/node/部署与运维/PM2/PM2 进程管理' }]
-            },
-            {
-                text: 'Docker',
-                collapsed: true,
-                items: [
-                    { text: 'Docker 容器化', link: '/node/部署与运维/Docker/Docker 容器化' },
-                    { text: 'Docker Compose 编排', link: '/node/部署与运维/Docker/Docker Compose 编排' }
-                ]
-            },
-            {
-                text: 'Nginx',
-                collapsed: true,
-                items: [{ text: 'Nginx 反向代理与网关', link: '/node/部署与运维/Nginx/Nginx 反向代理与网关' }]
-            }
+            { text: 'PM2 进程管理', link: '/node/部署与运维/PM2 进程管理' },
+            { text: 'Docker', link: '/node/部署与运维/Docker' }
         ]
     }
 ]
