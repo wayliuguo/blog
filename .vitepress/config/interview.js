@@ -28,13 +28,9 @@ export default [
         text: '后端',
         collapsed: false,
         items: [
-            { text: 'Node 核心', link: '/interview/后端/面试题-Node核心' },
-            { text: 'Express 与 Koa', link: '/interview/后端/面试题-Express与Koa' },
-            { text: 'NestJS', link: '/interview/后端/面试题-NestJS' },
-            { text: 'MySQL', link: '/interview/后端/面试题-MySQL' },
-            { text: 'MongoDB', link: '/interview/后端/面试题-MongoDB' },
-            { text: 'Redis', link: '/interview/后端/面试题-Redis' },
-            { text: 'Docker 与部署', link: '/interview/后端/面试题-Docker与部署' }
+            { text: 'Node 基础', link: '/interview/后端/面试题-Node基础' },
+            { text: '框架（Express / Koa / Nest）', link: '/interview/后端/面试题-框架' },
+            { text: '数据库与缓存', link: '/interview/后端/面试题-数据库与缓存' }
         ]
     }
 ]
