@@ -117,7 +117,7 @@ Topic: order-events	TopicId: 4VbmtdR4ROGJotrdWbQ6SQ	PartitionCount: 3	Replicatio
 
 网关只做生产者，客户端注册在 `ClientsModule` 里，与 TCP / gRPC 客户端同形：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.module.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.module.ts`
 
 ```ts
 import { Module } from '@nestjs/common';
@@ -159,7 +159,7 @@ export class KafkaModule {}
 
 分区键怎么写是这一节的重点：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.controller.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/kafka/kafka.controller.ts`
 
 ```ts
   // 灌事件：count 条同属一个 orderId，key 相同 → 全部落同一分区，offset 严格递增
@@ -232,9 +232,9 @@ curl "http://localhost:3001/kafka/events?limit=10"
 
 ## 消费者：独立进程与 KafkaContext
 
-消费端放在 `nest-notifier` 里，但**必须是单独的进程**，入口是 `src/kafka-main.ts`：
+消费端放在 `nest-notifier` 里，但**必须是单独的进程**，入口是 `src/kafka-main.ts`，用 `pnpm start:kafka` 启动（总纲「启动」段列的热重载版是 `pnpm start:kafka:dev`）：
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/kafka-main.ts`（运行：`pnpm start:kafka`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/kafka-main.ts`
 
 ```ts
 async function bootstrap() {
@@ -303,7 +303,7 @@ await this.consumer.subscribe({ ...consumerSubscribeOptions, topics: registeredP
 
 拆开之后 `KafkaAppModule` 只挂 Kafka 的 handler：
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/modules/kafka/kafka-events.controller.ts`（运行：`pnpm start:kafka`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/modules/kafka/kafka-events.controller.ts`
 
 ```ts
 // Kafka 消费端：与 RabbitMQ 消费者分属两个进程

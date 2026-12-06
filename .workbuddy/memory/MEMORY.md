@@ -1,7 +1,7 @@
 # blog 项目长期备忘
 
 ## MongoDB 板块重构 + 文档规范对齐（2026-12-01）
-- 仓库根新增《文档组织规范》（readme.md）：配套代码目录与文档同名、单篇不设「## 配套代码」章、开头不写引言交代配套代码出处、章节目录不带序号、**代码文件名不带序号**、**摘写代码块顶格且结构自洽（不截孤立片段）**、**操作篇必须附可复制 curl 验证命令**、代码块逐字标注「摘自+运行命令」——写库文档前必读
+- 仓库根新增《文档组织规范》（readme.md）：配套代码目录与文档同名、单篇不设「## 配套代码」章、开头不写引言交代配套代码出处、章节目录不带序号、**代码文件名不带序号**、**摘写代码块顶格且结构自洽（不截孤立片段）**、**操作篇必须附可复制 curl 验证命令**、代码块逐字标注「摘自+相对路径」（**2026-12-06 起不再挂运行命令**，运行方式统一在总纲/章节「启动」段，特殊脚本另起一句）——写库文档前必读
 - MongoDB 由三篇改两篇：《MongoDB 基础》（环境准备+init 造数→NoSQL/_id→CRUD+游标分页→索引→查询优化→聚合→事务）+《MongoDB 操作》（koa2+Mongoose 分层：routes/controller/service/models+错误中间件，ValidationError→422/E11000→409/CastError→400），进阶篇删除（副本集读写分离/分片等高深内容弃）
 - 配套代码分家：`code/MongoDB 基础`（纯官方驱动+`npm run init` 幂等造数，数据对齐 mysql_demo 的 users/products/orders，字段 snake_case、status 用数字）+ `code/MongoDB 操作`（mongoose-demo-koa，端口 3001，`npm run dev`）；旧 mongo-demo 目录已删
 - 实测坑：① 09-index 的正则包含匹配也走 IXSCAN——区别在 `keysExamined`（全键扫描），不是 docsExamined，别照搬「不走索引」的说法；② mongosh 取 ObjectId 十六进制：`.str` 在新版 mongosh 不灵，用 init 输出顺序 id 或驱动取；③ init 用解构 `{ user, ...rest }` 剥临时映射字段，展开写会把 `user:0` 带进文档
@@ -25,6 +25,13 @@
 ## Node 板块第一轮收拢（2026-11-28，结构已被第二轮覆盖）
 - 目录名一律不动（Express/Koa/NestJS 入门/NestJS 进阶/mysql/…），只增删文件+重写 `.vitepress/config/node.js`，避免中文路径死链
 - 构建验证命令：`NODE_OPTIONS= npm run build`（NODE_OPTIONS 置空绕 safe-delete shim）
+
+## NestJS 专题《数据库》CRUD 结构（2026-12-06）
+- `## CRUD 与常用 API` 下 H3 固定为「查询 / 新增 / 修改 / 删除」，每个 API 一个 H4，内部「说明 → 摘写代码 → 对应 curl」三件套；H3 标题不带 API 名，别再写回「查：find / findOneBy / QueryBuilder」
+- 商品域对比接口约定：`POST /products/insert`（save vs insert）、`PUT /products/:id`（preload+save vs update）、`DELETE /products/:id/direct`（remove vs delete）；消息 pattern 分别为 `products.insert/updateDirect/deleteDirect`，对比接口只回 `{id}` 或 `{affected}`
+- 订单详情 Cache Aside 的代码+curl 归《缓存》篇，《数据库》篇查询处只留一句指引；验证前清 `topics:cache:order:1`
+- 演示库在 `nest-topics-mysql`（3307）的 `nest_inventory`，商品种子 3 条（stock 12/120/45），curl 回显要求可复现时先把库恢复并把 AUTO_INCREMENT 设回 4
+- TypeORM `InsertResult` 无 `affected`，只有 `identifiers/generatedMaps/raw`
 
 ## 本机环境（详见用户级记忆）
 - Bash 工具 PATH 损坏；git 用 `E:\Program Files\Git\cmd\git.EXE`；Python 在 `C:\Users\10855\.workbuddy\binaries\python\versions\3.13.12\python.exe`

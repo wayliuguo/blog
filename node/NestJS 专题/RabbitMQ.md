@@ -30,7 +30,7 @@
 
 启动配置（只挂消息传输，不挂 HTTP）：
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`（运行：`cd code/NestJS 专题/nest-notifier && pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`
 
 ```ts
 import { NestFactory } from '@nestjs/core';

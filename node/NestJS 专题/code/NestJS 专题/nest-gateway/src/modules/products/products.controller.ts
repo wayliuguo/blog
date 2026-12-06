@@ -8,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import type { ClientProxy } from '@nestjs/microservices';
@@ -53,6 +54,12 @@ export class ProductsProxyController {
     return toHttp(this.products.send('products.findOne', { id }));
   }
 
+  // 对比接口：insert 直发 INSERT，与 @Post() 的 save 走不同 message pattern
+  @Post('insert')
+  insert(@Body() dto: CreateProductDto) {
+    return toHttp(this.products.send('products.insert', dto));
+  }
+
   @Post()
   create(@Body() dto: CreateProductDto) {
     return toHttp(this.products.send('products.create', dto));
@@ -61,6 +68,21 @@ export class ProductsProxyController {
   @Patch(':id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateProductDto) {
     return toHttp(this.products.send('products.update', { id, dto }));
+  }
+
+  // 对比接口：PUT 直发 UPDATE，PATCH 走 preload + save
+  @Put(':id')
+  updateDirect(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateProductDto,
+  ) {
+    return toHttp(this.products.send('products.updateDirect', { id, dto }));
+  }
+
+  // 对比接口：直发 DELETE；静态段写在 :id 前，避免被动态路由吃掉
+  @Delete(':id/direct')
+  deleteDirect(@Param('id', ParseIntPipe) id: number) {
+    return toHttp(this.products.send('products.deleteDirect', { id }));
   }
 
   @Delete(':id')

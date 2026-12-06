@@ -158,7 +158,7 @@ export class GatewayModule {}
 
 WebSocket 无法用 curl 验证，工程里带了一个最小客户端脚本（socket.io-client）：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/test/ws-test.mjs`（在 nest-gateway 目录下运行：`node test/ws-test.mjs <orderId>`）
+> 摘自 `./code/NestJS 专题/nest-gateway/test/ws-test.mjs`
 
 ```js
 // WebSocket 演示客户端：订阅订单房间 → 收支付广播

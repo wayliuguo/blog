@@ -79,7 +79,7 @@ export class OrdersProxyController {
     // WebSocket 连接握在网关手里，支付结果回到网关时由网关自己广播；
     // 订单服务只发 RabbitMQ 事件给通知服务，不关心谁在长连接上
     return toHttp(this.orders.send('orders.pay', { id })).pipe(
-      tap((order) => this.wsGateway.broadcastOrderPaid(order as any)),
+      tap((order) => this.wsGateway.broadcastOrderPaid(order)),
     );
   }
 

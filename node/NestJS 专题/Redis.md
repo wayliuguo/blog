@@ -85,7 +85,7 @@ export class RedisService implements OnModuleDestroy {
 
 `set` 带 `EX` 过期秒数一步到位，`get` 读值、`ttl` 查剩余存活时间：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`
 
 ```ts
 async stringDemo() {
@@ -111,7 +111,7 @@ curl http://localhost:3001/redis/string
 
 `hset` 一次写对象的多个字段，`hgetall` 整体读回、`hlen` 数字段个数：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`
 
 ```ts
 async hashDemo() {
@@ -139,7 +139,7 @@ curl http://localhost:3001/redis/hash
 
 `lpush` 从左侧塞入新记录，`lrange 0 4` 取最近 5 条，`llen` 看总长：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`
 
 ```ts
 async listDemo() {
@@ -165,7 +165,7 @@ curl http://localhost:3001/redis/list
 
 `sadd` 加成员（重复添加自动去重）、`srem` 删人、`smembers` 列全体、`scard` 数人头：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`
 
 ```ts
 async setDemo() {
@@ -192,7 +192,7 @@ curl http://localhost:3001/redis/set
 
 `zadd` 按分数写入成员，`zrevrange 0 2 WITHSCORES` 取分数降序前 3 名：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`
 
 ```ts
 async zsetDemo() {
@@ -239,7 +239,7 @@ curl http://localhost:3001/redis/zset
 
 锁的完整实现长这样——加锁、互斥验证、安全释放三步一次演示完：
 
-> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-gateway/src/modules/redis/redis-controller.service.ts`
 
 ```ts
 // 分布式锁：SET NX EX 原子加锁 + Lua 原子释放

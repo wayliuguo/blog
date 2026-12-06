@@ -24,7 +24,7 @@ TCP 装完即可用。RabbitMQ 的服务端还要额外装 `amqp-connection-mana
 
 ### 纯微服务：不 listen()
 
-> 摘自 `./code/NestJS 专题/nest-order-service/src/main.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-order-service/src/main.ts`
 
 ```ts
   // 纯微服务：create 之后不调用 listen()，本进程不监听任何 HTTP 端口，只收发消息
@@ -60,7 +60,7 @@ nest-order-service: TCP :4001 | DB nest_orders | 库存经 gRPC 调 nest-invento
 
 同一个服务可以按调用方的需要提供多种传输器。库存服务对网关暴露 TCP（商品 CRUD），对订单服务暴露 gRPC（库存预占）：
 
-> 摘自 `./code/NestJS 专题/nest-inventory-service/src/main.ts`（运行：`pnpm start`）
+> 摘自 `./code/NestJS 专题/nest-inventory-service/src/main.ts`
 
 ```ts
   // TCP：对网关提供 products 的 CRUD 查询（pattern 形式）
@@ -86,7 +86,7 @@ nest-order-service: TCP :4001 | DB nest_orders | 库存经 gRPC 调 nest-invento
 
 ### 纯消费端：createMicroservice
 
-> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`（运行：`pnpm start:dev`）
+> 摘自 `./code/NestJS 专题/nest-notifier/src/main.ts`
 
 ```ts
 async function bootstrap() {

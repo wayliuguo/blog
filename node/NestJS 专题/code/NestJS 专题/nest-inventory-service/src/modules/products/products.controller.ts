@@ -34,13 +34,28 @@ export class ProductsController {
     return this.productsService.create(dto);
   }
 
+  @MessagePattern('products.insert')
+  insert(@Payload() dto: CreateProductDto) {
+    return this.productsService.insert(dto);
+  }
+
   @MessagePattern('products.update')
   update(@Payload() data: { id: number; dto: UpdateProductDto }) {
     return this.productsService.update(data.id, data.dto);
   }
 
+  @MessagePattern('products.updateDirect')
+  updateDirect(@Payload() data: { id: number; dto: UpdateProductDto }) {
+    return this.productsService.updateDirect(data.id, data.dto);
+  }
+
   @MessagePattern('products.remove')
   remove(@Payload() data: { id: number }) {
     return this.productsService.remove(data.id);
+  }
+
+  @MessagePattern('products.deleteDirect')
+  deleteDirect(@Payload() data: { id: number }) {
+    return this.productsService.deleteDirect(data.id);
   }
 }

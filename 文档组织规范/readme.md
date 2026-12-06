@@ -64,7 +64,7 @@ HAVING  分组条件              -- 5. 过滤分组
 - 文档中不要再重复交代配套代码的出处
 
 ## 适当的代码说明
-摘自相对位置（如： ./code/Express 基础/src/http-baseline.js）（运行命令如：npm run http）
+摘自相对位置（如：./code/Express 基础/src/http-baseline.js），只写来源，不写运行命令。
 ```
 const http = require('node:http')
 
@@ -82,6 +82,9 @@ server.listen(3000, () => {
     console.log('node:http 版本运行在 http://localhost:3000')
 })
 ```
+
+- 运行方式统一写在专题总纲或章节的「启动」段，配套代码 README 的脚本清单是唯一出处；
+- 确需区分脚本时，在该小节正文另起一句说明（如「该文件由 `pnpm start:kafka` 单独启动」），不要挂在「摘自」行尾。
 
 
 ## 适当使用表格或ASCII图表表达复杂的关系或流程
