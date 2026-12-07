@@ -29,7 +29,7 @@ export default [
         collapsed: false,
         items: [
             { text: 'Node 基础', link: '/interview/后端/面试题-Node基础' },
-            { text: '框架（Express / Koa / Nest）', link: '/interview/后端/面试题-框架' },
+            { text: '框架', link: '/interview/后端/面试题-框架' },
             { text: '数据库与缓存', link: '/interview/后端/面试题-数据库与缓存' }
         ]
     }
