@@ -15,6 +15,16 @@ export default [
                         link: '/ai/coding-agent/日常使用总结'
                     }
                 ]
+            },
+            {
+                text: 'Agent',
+                collapsed: false,
+                items: [
+                    {
+                        text: '初识智能体',
+                        link: '/ai/agent/初识智能体'
+                    }
+                ]
             }
         ]
     }
