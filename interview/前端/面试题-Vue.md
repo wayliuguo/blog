@@ -4,27 +4,40 @@
 
 ### 1. Vue2 和 Vue3 主要区别有哪些？
 
-- **响应式原理：defineProperty → Proxy**
-  - Vue2 使用的是Object.defineProperty劫持对象已有属性，无法监听新增、删除属性，map、set 无法监听，数组靠重写7个方法，初始化要全量递归，成本高
-  - Vue3 使用的是 Proxy + Reflect, 代理整个对象，其是**惰性代理**：访问到深层才代理，初始化成本低
-
-- **API 风格：Options → Composition**
+- **响应式原理**
+  - Vue2 使用的是Object.defineProperty劫持对象已有属性，主要存在四个缺点
+    - 无法监听新增、删除属性，需要用Vue.set/Vue.delete
+    - 监听map、set 无法监听
+    - 无法直接劫持数组下标修改，需要重写7个方法
+    - 初始化要全量递归，成本高
+  - Vue3 使用的是 Proxy + Reflect, 代理整个对象
+    - 补齐了Vue的短板
+    - 其是**惰性代理**：访问到深层才代理，初始化成本低
+- **API 风格**
   - Vue2 按选项（data / methods / computed）组织，同一块逻辑散落在各处，逻辑复用靠 mixin，来源不清、易命名冲突
-  - Vue3 推荐使用组合式 API，可以按功能组织代码，逻辑复用靠组合式函数（composable），来源显式、命名隔离
-
-- **模板（单根节点 → 多根节点）**
+  - Vue3 推荐使用组合式 API，可以按业务关注点聚合代码，方便抽成独立函数复用
+- **模板**
   - Vue2 必须是单个根节点。
   - Vue3 支持多根，底层依靠 Fragment, 不会多出 DOM
-  - 新增：Teleport、Suspense、多 v-model等
-
 - **编译优化：全量 diff → 定向更新**
   - Vue2 没有做编译优化，diff 全量递归遍历
   - Vue3 编译器会做：静态标记、静态提升、patchFlag、Block Tree、事件缓存——尽可能缩小 diff 的工作量
+- 其他
+  - 生命周期
+  - 内置组件：Teleport\Suspense\多v-model\组件懒加载（defineAsyncComponent）
+  - API: 
+    - vue2：全局静态api，不利于 tree-shaking
+    - vue3：很多api 支持独立函数导入（ref、reactive），有利于 tree-shaking
+
+  - ts 类型体验更好
+  - 不支持IE11
+  - 移除过滤器filter
+
 
 ### 2. Vue2 和 Vue3 的最大区别是什么？
 
-- **底层最大区别**：响应式机制重写——Vue2 用 `Object.defineProperty` 劫持已存在属性，新增/删除属性、数组下标、length 都拦截不到；Vue3 用 `Proxy` 代理整个对象，这些全部可拦截，且嵌套对象只在被访问时才代理（惰性）
-- **上层最大区别**：API 范式——Options 按选项组织变为 Composition 按功能组织，逻辑复用从 mixin 变为组合式函数，TS 推导脱胎换骨
+- **底层最大区别**：响应式机制重写——Object.defineProperty 改为 Proxy
+- **上层最大区别**：API 范式——Options 按选项组织变为 Composition 按功能组织
 
 - **为什么「响应式」是最大区别**
   - 它是其它一切改进的地基：编译优化、性能提升、ref/reactive 全家桶都建立在 Proxy 之上
@@ -34,30 +47,24 @@
 
 ### 3. v-if 和 v-show 的区别？各自适用场景？
 
-- **原理**
-  - `v-if`：是真正的条件渲染。条件为 false 时，对应的 VNode 不会生成，DOM 直接被销毁；条件为 true 才创建、挂载，会走完整的创建 / 销毁生命周期。它是惰性的。
-  - `v-show`：只是控制 CSS 的 `display: none`。无论真假，DOM 一开始就渲染出来，只是切换显示隐藏，不会销毁 DOM，不会触发生命周期。
-
-- **性能开销**
-  - `v-if`：切换开销大；初始渲染如果是 false，初始开销很小。
-  - `v-show`：初始渲染开销略大；反复切换开销很小。
-
-- **适用场景**
-  - **v-if**：运行时很少切换、一次性判断（权限渲染、模块按需加载）。
-  - **v-show**：需要频繁切换显示隐藏（弹窗、tab、下拉）。
+- `v-if`：是真正的条件渲染
+  - 条件为 false 时，直接不生成/移除dom
+  - 条件为 true 再创建dom并挂载，触发组件的生命周期
+  - 切换开销大，适合不常变化
+- `v-show`：通过 `display: none`控制显隐
+  - 无论真假，DOM 一直存在
+  - 切换开销小，适合频繁切换
 
 ### 4. v-for 和 v-if 能不能写在同一个标签上？Vue2 和 Vue3 的优先级差异？
 
-- **结论**：不要写在同一标签上
-- **优先级**：Vue2 先循环后判断（不满足的项也白算一遍）；Vue3 先判断后循环（作用域里拿不到循环变量）
+- 优先级
+  - Vue2 中 v-for 优先级更高，先循环再判断
+  - Vue3 反过来，v-if 优先级更高，先判断再循环
 
-- **Vue2：v-for 优先**
-  - 同一节点的 v-for 先执行，每个元素都生成一遍再跑 v-if 过滤
-  - 不满足条件的项也走了完整渲染计算，纯属浪费
+- 用法
+  - v-for 和 v-if 能写在同一标签，但不推荐
+  - 优先用计算属性过滤，或者用 template 把两者分
 
-- **Vue3：v-if 优先**
-  - v-if 在 v-for 作用域外层求值，访问不到循环变量——`v-if="item.visible"` **编译能过、运行时报错**（item 解析为 undefined → `TypeError: Cannot read properties of undefined`）
-  - 本质是把「隐式浪费」变成「显式拦截」；开发期靠 eslint 规则 `vue/no-use-v-if-with-v-for` 拦截，编译器本身不报错
 
 
 ### 5. 双向绑定 v-model 的原理？组件上多 v-model 怎么实现？
@@ -65,17 +72,18 @@
 - 原生元素：编译期语法糖——原生元素展开「值绑定 + 事件监听」
   - 文本框：`:value` + `@input`，赋值时读 `$event.target.value`
   - checkbox / radio 走 `checked` 与 `change`，select 走 `value` 与 `change`——不同控件展开不同
-  - 修饰符在编译期改写：`.lazy` 换 change 事件、`.number` 包一层数字转换、`.trim` 去首尾空格
+  
 - 组件：「modelValue prop + update:modelValue 事件」
 
 - **组件上的展开**
+  
   - Vue2 的多属性双向靠 `.sync`
   - Vue3 的多属性双向靠 `update:modelValue` 事件
   ```
   <MyComp v-model="msg" />
   <!-- 等价 -->
   <MyComp :modelValue="msg" @update:modelValue="msg = $event" />
-
+  
   <UserForm
     v-model:name="name"
     v-model:age="age"
@@ -90,9 +98,12 @@
 
 ### 6. nextTick 的作用与原理？
 
-- **作用**：等待下一次 DOM 更新刷新的时机，在回调里拿到更新后的真实 DOM 节点。
+- **作用**：在下次 DOM 更新结束之后执行回调，可以拿到更新后的真实 DOM 节点。
 - **原理**：
-  - 修改响应式数据不会立刻更新 DOM，渲染任务会被放到微任务里批量执行。nextTick 将回调挂靠在调度器的 Promise 上，保证回调在同步代码跑完、DOM 更新完成之后执行
+  
+  - 修改响应式数据，触发 trigger，把组件的更新任务推入微任务队列
+  - 本轮同步代码执行完，统一执行微任务队列更新DOM
+  - nextTick 就是往异步队列后面追加回调，确保了DOM更新完才执行
   - Vue2 按照 Promise.then=>MutationObserver=>setImmediate=>setTimeout 降级， Vue3 不再提供异步方案降级。
   ```js
   const resolvedPromise = Promise.resolve()
@@ -123,23 +134,35 @@
 ### 9. keep-alive 的作用、参数与生命周期变化、原理？
 
 - **作用**：
-  - KeepAlive 是内置抽象组件，用于缓存组件实例，保留组件状态，避免反复挂载销毁
-  - 支持 include、exclude、max，max 超出后按 LRU 淘汰
-- **生命周期**：从销毁/重建，变成激活/失活 activated / deactivated
--  **原理**：框架内部维护缓存表，当子组件要被替换时，不执行卸载，而是把它的 VNode、组件实例放进缓存；下次再渲染这个组件，直接取出缓存实例复用，不走新建组件流程
+  - KeepAlive 是内置缓存组件，包裹动态组件时，不会销毁组件实例，而是把组件缓存起来
+  - 再次切换回来直接复用缓存实例，避免重复创建、挂载，提升性能，同时保留组件之前的状态
+- **生命周期**：
+  - 第一次进入：`beforeCreate → created → beforeMount → mounted → activated`
+  - 切走缓存：`deactivated`（不销毁，不会走 unmounted）
+  - 切回：`activated`（不再走 mounted）
+  - 组件真正销毁：才会执行 `unmounted`
+
+- **原理**：
+  - 内部维护一份缓存对象（`cache`）+ 缓存 key 队列
+  - 组件切换时，先判断是否命中 `include/exclude` 规则；
+    - 需要缓存：把组件 vnode 和实例存入 `cache`；
+    - 再次渲染该组件：直接从缓存取出 vnode，跳过创建、挂载流程；
+
 
 ### 10. Teleport 组件的作用，解决什么问题？原理是什么？
 
-- **作用**：把子树传送到 DOM 任意位置（如 body）渲染，逻辑归属仍在原组件树
-- **解决**：弹层被父级 overflow 裁剪、transform/filter 让 fixed 失效的经典问题
+- **作用**：把组件内部的 DOM 传送到页面指定位置
+- **解决**：决浮层被父元素截断、fixed 定位失效、z-index 层级不好控制的问题
 - **原理**
   - 编译阶段生成特殊 teleport vnode，渲染时把子DOM 挂载到to指定容器；
-  - 在虚拟 DOM 层面仍然保留原本的组件逻辑关系，事件冒泡、组件上下文不受物理 DOM 位置影响，支持 disabled 关闭传送
+  - 组件实例本身不变，数据、响应、生命周期、组件事件、模板作用域全都保留在原来的组件上，只有原生 DOM 事件流跟着新的 DOM 位置走
 
 ### 11. 插槽有哪些类型？插槽的原理是什么？
 
-- **作用**：把模板片段从父传给子、由子决定渲染位置
+- **作用**：把父组件提供的 vnode，交给子组件，由子组件决定把它渲染在自身模板的哪个位置
+
 - **三类插槽**
+  
   - 默认插槽 `<slot>`；
   - 具名插槽 `<slot name="header">` + `v-slot:header`（缩写 `#header`）
   - 作用域插槽：子组件 `<slot name="item" :row="item">` 传出数据，父组件 `#item="{ row }"` 接收
@@ -147,25 +170,23 @@
    <template #item="{ row }"></template>
      <div>{{ row }}</div>
    </template>
-
-   
    ```
+  
 - **编译产物（原理核心）**
-  - 在编译时，父组件把插槽内容编译为插槽函数，挂在子组件实例的 `slots` 对象上
-  - 运行时，子组件通过renderSlot函数调用取出插槽函数，执行上下文是父组件，通过子的数据作为参数调用支持作用域插槽
+  - 编译阶段：
+    - 父组件把插槽内容编译为插槽函数，放在子组件的 `slots` 对象上
+    - 子组件模板里的 `<slot>` 标签编译成 `_renderSlot`
+  - 运行时
+    - 子组件渲染到_renderSlot时，取出对应插槽函数并执行
+    - 插槽函数返回vnode，并入子组件的虚拟dom树，后续一起diff生成真实dom
+  - 
   - 解析：https://play.vuejs.org/ 
-  ```
-  父 render：打包插槽函数 → 放进 Comp vnode 的 slots
-          ↓
-  子 render：执行 _renderSlot
-          ↓
-  renderSlot：取出插槽函数，把子的数据 { info } 作为参数调用它
-          ↓
-  插槽渲染函数运行（上下文仍然是父），生成插槽内部 vnode
-          ↓
-  渲染出来，插到子组件 DOM
+    - 为什么插槽函数的上下文是在父组件？
+      - 因为插槽函数的定义是在父组件中，定义的时候就形成了闭包，捕获了父组件的渲染上下文（setup\响应式数据等）
+      - 子组件只是取出来执行
+    - 作用域插槽为什么可以拿到子组件参数？
+      - 子组件只是取出来执行的时候，把数据作为参数传入进去而已
 
-  ```
   ```
   <!-- App.vue（父组件） -->
   <template>
@@ -194,7 +215,7 @@
       })
     ]))
   }
-
+  
   <!-- Comp.vue -->
   <template>
     <div class="comp">
@@ -232,6 +253,8 @@
 
 ### 13. 父子组件生命周期执行顺序（创建、更新、销毁）？
 
+- **创建**：父 beforeCreate → 父 created →  子 beforeCreate → 子 created
+
 - **挂载**：父 beforeMount → 子 beforeMount → 子 mounted → 父 mounted
 - **更新**：父 beforeUpdate → 子 beforeUpdate → 子 updated → 父 updated
 - **销毁**：父 beforeUnmount → 子 beforeUnmount → 子 unmounted → 父 unmounted
@@ -256,10 +279,20 @@ export function useMouse() {
 ### 15. computed、watch、watchEffect 三者的区别与机制？
 
 - **区别**
-  - **computed**：用来派生计算值，自带缓存；惰性求值；依赖追踪，返回一个 `ref`。适合：根据已有数据算出新数据
-  - **watch**：显式指定要监听的数据源；默认惰性（初次不执行）；可以拿到新旧值；粒度可控。适合：明确监听某个值变化，做副作用
-  - **watchEffect**：立即执行、自动收集依赖；没有返回值，侧重副作用；拿到依赖变化就跑回调。适合：自动同步、根据依赖执行动作
-- **机制**
+  - **computed**：computed 用于派生数据，惰性求值带缓存
+  - **watch**：需要手动指定监听源，可以拿到新旧值，默认惰性，适合精准监听
+  - **watchEffect**：自动收集回调内的响应依赖，默认立即执行，适合自动触发副作用
+  - computed 侧重取值，watch 和 watchEffect 侧重响应变化执行逻辑
+
+- **原理**
+
+  - 三者都基于 effect + track/trigger,只是 effect 的配置、调度逻辑不同
+  - **computed**：内部是惰性 effect，依靠脏标记控制；只有读取时才计算，依赖变更只标记脏，不立即执行，以此实现缓存
+  - **watch**：内部创建 effect，执行监听源 getter 收集依赖；默认惰性，依赖变化后对比新旧值，值变动才执行回调；支持 `immediate`、`deep`。
+  - **watchEffect**：把回调包装成 effect，**立即执行一次回调来自动收集内部依赖**；后续依赖变化直接重跑回调，无新旧值。
+
+- **原理细节**
+
   - **computed**：
     - 初始化：创建 副作用，不立刻跑 getter，脏标记为 true
     - 读 value：脏标记为 true → 执行 `effect.run()`，运行 getter，获得计算值缓存，脏标记为false; 如果此时有别的副作用（如渲染 effect），会把这个副作用记录为依赖计算属性的副作用
@@ -277,7 +310,7 @@ export function useMouse() {
             trigger(this, 'value') // 叫醒依赖方，它们会在读 value 时触发重算
         })
       }
-
+    
       get value() {
         if (this._dirty) {
             this._value = this.effect.run() // 重算时才真正执行 getter
@@ -288,12 +321,14 @@ export function useMouse() {
       }
     }
     ```
+
   - **watch**：
     - 初始化：创建读取数据源的函数，创建副作用，默认不会立刻执行取值逻辑
     - 如果配置了 immediate: true, 初始化会读取数据源并立刻执行一次回调
     - 读取数据源：对响应式数据进行收集，和当前副作用建立关联，deep 会递归收集
     - 任意一条被收集的响应式数据发生变化，都会触发这个副作用重新运行，执行读取数据源，获取新值，新旧值一并传给回调执行，随后更新旧值
     - 返回值：一个函数，用于停止监听
+
   ```
   function watch(source, cb, options = {}) {
     let getter
@@ -307,7 +342,7 @@ export function useMouse() {
     } else {
         return () => {}
     }
-
+  
     let oldValue
     const runner = effect(getter, {
         // 源变化时 trigger 不直接重跑 run，而是走 scheduler：取新值后交给用户回调
@@ -336,7 +371,7 @@ export function useMouse() {
     })
     // 立即执行一次，自动收集回调内部用到的响应式依赖
     runner()
-
+  
     // 返回停止函数
     return () => stop(runner)
   }
@@ -354,7 +389,7 @@ export function useMouse() {
   let state = reactive({ num: 1 })
   state = { num: 100 } // 重新赋值响应式丢失
   const { num } = state // 解构出来的是当前值快照，不会响应式追踪
-
+  
   let state1 = ref(1)
   let state2 = state1.value
   state1 = 100
@@ -383,8 +418,8 @@ export function useMouse() {
   - 短板
     - 无法监听新增、删除属性，需要 Vue.set/delete
     - 数组下标与 length 无法拦截, 需要重写7个变异方法
-    - 必须提前递归遍历，一开始
-  - 多对多关系：一个属性可被多个 Watcher 依赖，一个 Watcher 也依赖多个属性（Watcher 自己持有 dep 列表去重）
+    - 无法监听原生set、map
+    - 必须提前递归遍历，初始化开销大
 - **Vue3-Proxy+Reflect**：
   - 核心：使用的是 Proxy + Reflect, 代理整个对象，其是**惰性代理**：访问到深层才代理，初始化成本低
   - 收集依赖（track）：读取属性，触发 `track`，会构建`WeakMap<target, Map<key, Set<effect>>>`，把当前 effect 存进该属性的依赖集合
