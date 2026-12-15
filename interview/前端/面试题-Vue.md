@@ -40,7 +40,7 @@
 - **上层最大区别**：API 范式——Options 按选项组织变为 Composition 按功能组织
 
 - **为什么「响应式」是最大区别**
-  - 它是其它一切改进的地基：编译优化、性能提升、ref/reactive 全家桶都建立在 Proxy 之上
+  - 提供独立`reactive/ref/computed/watch` 响应式 API，适配组合式 API，逻辑复用能力更强
   - Vue2 为绕开 defineProperty 的缺陷打了大量补丁（`$set`/`$delete`、数组方法重写、`Vue.set`），Vue3 这些补丁全部消失
 
 ## 二、基础指令与模板
@@ -134,19 +134,19 @@
 ### 9. keep-alive 的作用、参数与生命周期变化、原理？
 
 - **作用**：
-  - KeepAlive 是内置缓存组件，包裹动态组件时，不会销毁组件实例，而是把组件缓存起来
-  - 再次切换回来直接复用缓存实例，避免重复创建、挂载，提升性能，同时保留组件之前的状态
+  - KeepAlive 是内置缓存组件，包裹动态组件时，不会销毁组件实例，而是缓存组件实例和DOM
+  - 切换回来时直接复用，保留组件之前的状态，省去重复创建、挂载开销，优化性能
 - **生命周期**：
   - 第一次进入：`beforeCreate → created → beforeMount → mounted → activated`
   - 切走缓存：`deactivated`（不销毁，不会走 unmounted）
   - 切回：`activated`（不再走 mounted）
-  - 组件真正销毁：才会执行 `unmounted`
+  - 组件真正销毁：才会执行 `beforeUnmount、unmounted`
 
 - **原理**：
-  - 内部维护一份缓存对象（`cache`）+ 缓存 key 队列
+  - 内部维护一份缓存表 cache（key → vnode）+ 缓存 key 队列
   - 组件切换时，先判断是否命中 `include/exclude` 规则；
     - 需要缓存：把组件 vnode 和实例存入 `cache`；
-    - 再次渲染该组件：直接从缓存取出 vnode，跳过创建、挂载流程；
+    - 再次渲染：命中缓存，从缓存取出 vnode，跳过创建、挂载流程；
 
 
 ### 10. Teleport 组件的作用，解决什么问题？原理是什么？
