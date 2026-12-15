@@ -411,8 +411,15 @@ export function useMouse() {
 
 ### 17. shallowRef / shallowReactive 是什么？适用场景？
 
-- **`shallowRef`**：浅层 ref。只对 `.value` 这一层做响应式；如果 `.value` 是对象，不会自动变成 `reactive`，内部属性不追踪。只有替换 `.value` 本身才触发更新。
-- **`shallowReactive`**：浅层 reactive。仅代理对象第一层属性；嵌套对象不会被 Proxy 代理，内层改动不会触发响应。
+- **`shallowRef`**：
+  - 浅层 ref，只对 `.value` 这一层做响应式；
+  - 如果 `.value` 是对象，不会自动变成 `reactive`，内部属性不追踪。
+  - 只有替换 `.value` 本身才触发更新。
+
+- **`shallowReactive`**：
+  - 浅层 reactive。仅代理对象第一层属性；
+  - 嵌套对象不会被 Proxy 代理，内层改动不会触发响应。
+
 - 适合存放第三方实例、超大对象，用来规避深层响应带来的性能开销，整体换用 shallowRef，对象结构固定只改顶层字段用 shallowReactive。
 
 ## 六、响应式原理
@@ -506,9 +513,8 @@ export const enum PatchFlags {
 - 是什么：虚拟 DOM（VNode），就是用普通 JS 对象来描述真实 DOM 的结构、属性、子节点。
 - 过程：模板编译生成 render 函数，执行 render 产出 Vnode；之后通过 patch（diff）对比新旧两份 Vnode，算出最小改动，再操作真实 DOM。
 - 优点：
-  - 减少频繁DOM操作：js 算出最小变动部分，批量真实更新DOM
-  - 支持跨平台: 可以渲染到DOM、Canvas、SSR 等
-  - 抽象层：方便做编译优化、异步更新调度、批量更新
+  - 减少频繁DOM操作：js 算出最小变动部分，批量真实更新DOM，减少频繁DOM操作
+  - 支持跨平台: 可以渲染到DOM、Canvas、SSR ，是支持跨平台的
 - 缺点：
   - 额外开销：生成 VNode、diff 对比本身有 JS 计算开销；极端简单场景，手动操作 DOM 会更快
 ```
@@ -521,14 +527,12 @@ export const enum PatchFlags {
 
 ### 21. Fragment 是什么？解决什么问题？Vue3 为什么能支持多根节点？
 
-- **是什么**：无包裹的多节点片段——组件能返回多个根节点而不引入多余 DOM
-- **作用**：免包裹层保布局语义；template v-for / template v-if 多节点
-- **机制**：Fragment 类型的 vnode，patch 走「多子节点」分支，首尾空文本锚点定位
-
-- **Vue2 为什么做不到 → Vue3 怎么支持**
-  - Vue2 的实例与 patch 都以「唯一根 vnode」为前提：`$el` 要指向一个确定的真实 DOM 根；diff 以单根为入口递归；父透传的 class/style 要自动落到唯一根上
+- 是什么：Fragment 是不生成真实标签的虚拟节点，用来包裹多个子节点；
+- 解决问题：主要解决 Vue2 必须套额外根元素、DOM 冗余的问题
+- 原理：
   - Vue3 编译器允许多根，产出一个 `shapeFlag` 为 Fragment 的 vnode，children 是数组
   - patch 遇到 Fragment 走「多子节点」分支（数组 diff），不再要求单一入口；起止位置用 `hostCreateText('')` 生成的首尾空文本锚点定位
+
 
 ### 22. Vue2 和 Vue3 的 diff 算法流程？key 在其中起什么作用？
 
@@ -537,7 +541,8 @@ export const enum PatchFlags {
     - 维护四指针，循环依次做头头、尾尾、旧头新尾、旧尾新头四轮比对
     - 匹配成功就 patch 并且移动指针，头尾交叉匹配的需要移动 DOM；
   - 乱序匹配
-    - 拿着新头的 key 在旧区间查找，找到就挪到旧头前面；找不到就作为新增节点插入到旧头前面
+    - 拿着新头的 key 在旧区间查找，找到就挪到旧头前面；
+    - 找不到就作为新增节点插入到旧头前面
   - 指针交叉，清理剩余节点
     - 如果还有剩余新节点：新增
     - 如果还有剩余旧节点：删除
@@ -715,11 +720,10 @@ function sameVnode(a, b) {
 ### 23. hash 模式和 history 模式的原理与区别？history 需要后端怎么配合？
 
 - **hash**：监听 hashchange，# 后变化不发请求，兼容好
-- **history**：pushState/replaceState 改路径，美观、SEO 友好；但刷新会真请求路径——后端必须 try_files 兜底 index.html，否则 404（https://xxx/user/xxx）
+- **history**：
+  - pushState/replaceState 修改地址；
+  - 直接访问地址、刷新会真请求路径——后端必须兜底 index.html，否则 404（https://xxx/user/xxx）
 
-- **history 404 的根因**
-  - 深链刷新时浏览器把 `/user/123` 当真实资源请求服务器，服务器没这文件就 404
-  - Nginx 用 `try_files $uri $uri/ /index.html` 兜底；history 模式下这条是必须项
 
 
 ### 24. 动态路由与 addRoute 的使用场景？
@@ -814,10 +818,14 @@ counter.$reset()                                 // 恢复初始 state（仅 Opt
 
 ### 27. 路由懒加载与异步组件怎么实现？代码分割的两个粒度？
 
-- 同源机制：动态 import 是「构建工具可静态分析的分割点」→ 拆独立 chunk，运行时才请求
+- 同源机制：都是利用动态导入，打包工具会单独分割成独立chunk，运行时再请求
 - 两个粒度：
   - 路由懒加载 = 页面级（`component: () => import(...)`）；
   - 异步组件 = 组件级（defineAsyncComponent，配 loading/error/超时）`defineAsyncComponent(() => import('./X.vue'))`
+- 静态导入和动态导入
+  - `import xxx form xxx`静态导入，只能写在模块顶层
+  - `import(xxx)` 动态导入，是函数式调用，返回promise
+
 
 ### 28. 打包层面如何优化 Vue 项目体积？Tree-Shaking 的前提？
 
