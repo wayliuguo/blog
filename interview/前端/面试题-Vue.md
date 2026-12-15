@@ -786,38 +786,30 @@ counter.$reset()                                 // 恢复初始 state（仅 Opt
 
 ## 十、性能优化
 
-### 26. Vue 项目有哪些性能优化手段？（编码 / 运行时 / 打包三层）
+### 26. Vue 项目有哪些性能优化手段？（编码 / 运行时 / 打包/请求四层）
 
-1. **响应式减负**
-大数据、不需要追踪的对象用 `shallowRef / shallowReactive / markRaw`；避免把巨型原始列表、第三方实例丢进响应式；`reactive` 解构配套 `toRefs`。
-2. **渲染层面**
-   - 稳定 `key`，避免用 index 作为列表 key；
-   - 合理选用 `v-if / v-show`；Vue3 使用 `v-memo` 缓存不变子树；
-   - 复杂计算放到 `computed`，不要在模板、渲染函数写重逻辑；
-   - 长列表用虚拟滚动，不一次性渲染全部 DOM；
-   - 善用 `keep-alive` 缓存高频页面，设置 `max` 防止无限累积。
-3. **懒加载与异步加载**
-   - 路由懒加载、手动 `defineAsyncComponent` 延迟重型组件；搭配 `Suspense`；
-   - 图片懒加载，优先 WebP / AVIF，设置宽高防止 CLS；
-   - 非关键脚本延迟加载。
-4. **减少多余副作用与内存泄漏**
-   - 定时器、事件监听、`requestAnimationFrame`、第三方实例在 `onUnmounted / onScopeDispose` 清理；
-   - 搜索、滚动、resize 做防抖节流；请求使用 `AbortController`，取消过期请求，避免旧响应覆盖；
-   - 避免全局事件随便挂载到 window。
-5. **打包与代码分割**
-   - 动态 import 做组件粒度分割；通过 `splitChunks / manualChunks` 抽离公共第三方依赖；
-   - 库按需引入，避免全量导入；大型依赖走 `externals` + CDN；
-   - 开启 Tree‑Shaking，使用 ES Module；生产压缩 JS、CSS，移除调试代码；
-   - 静态资源带 hash，利用浏览器缓存；开启 Nginx gzip /brotli；大资源放 CDN。
-6. **请求优化**
-   - 接口缓存、重复请求去重、分页；必要时使用 SWR；
-   - 大文件分片上传；接口收敛，减少串行请求。
-7. **编译层面（Vue3）**
-尽量把不变内容写成静态，利用编译器自动静态提升、静态标记、patchFlag、Block 树，减少 diff 开销。
-8. **任务调度**
-长任务拆分，用 `requestIdleCallback` 把非紧急计算放到空闲时段，减少阻塞主线程。
-9. **监控与兜底**
-接入前端性能监控，采集 LCP、CLS、INP，定位慢页面、长任务、内存持续上涨的页面。
+1. 编码
+   1. 大数据、不需要追踪的对象用 `shallowRef / shallowReactive / markRaw`
+   2. 稳定 `key`，避免用 index 作为列表 key；
+   3. 合理选用 `v-if / v-show`；Vue3 使用 `v-memo` 缓存不变子树；
+   4. 复杂计算放到 `computed`，不要在模板、渲染函数写重逻辑；
+   5. 长列表用虚拟滚动，不一次性渲染全部 DOM；
+   6. 善用 `keep-alive` 缓存高频页面，设置 `max` 防止无限累积。
+2. 运行时
+   1. 定时器、事件监听、`requestAnimationFrame`、第三方实例清理（onUnmounted / onScopeDispose）
+   2. 防抖、节流
+   3. 长任务拆分，用 `requestIdleCallback` 把非紧急计算放到空闲时段，减少阻塞主线程
+3. 打包|体积
+   1. 按需引入库
+   2. tree-shaking
+   3. 路由懒加载、组件懒加载
+   4. 抽离公共依赖第三方包 `splitChunks / manualChunks`
+   5. 去除 sourcemap\开启压缩
+   6. 添加长缓存
+4. 请求
+   1. 接口缓存、去重，使用 `AbortController`，取消过期请求
+   2. 减少串行请求
+   3. 大文件分片上传
 
 ### 27. 路由懒加载与异步组件怎么实现？代码分割的两个粒度？
 
