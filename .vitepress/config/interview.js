@@ -14,6 +14,7 @@ export default [
             { text: 'HTML', link: '/interview/前端/面试题-HTML' },
             { text: 'CSS', link: '/interview/前端/面试题-CSS' },
             { text: 'JS', link: '/interview/前端/面试题-JS' },
+            { text: '手撕代码', link: '/interview/前端/面试题-手撕代码' },
             { text: 'TS', link: '/interview/前端/面试题-TS' },
             { text: '计算机网络', link: '/interview/前端/面试题-计算机网络' },
             { text: '浏览器原理', link: '/interview/前端/面试题-浏览器原理' },
