@@ -1,6 +1,6 @@
 # well's blog
 
-个人技术总结博客，基于 VitePress 构建，覆盖 **前端**（`frontend/`）与 **Node.js 后端**（`node/`）两大知识体系，node 侧配可运行示例代码。文档组织与写作规则统一见仓库根的《文档组织规范》。
+个人技术总结博客，基于 VitePress 构建，覆盖 **前端**（`frontend/`）、**Node.js 后端**（`node/`）与 **Python**（`python/`）三大知识体系，后端与 Python 侧配可运行示例代码。文档组织与写作规则统一见仓库根的《文档组织规范》。
 
 ## 本地开发
 
@@ -25,6 +25,17 @@ npm run <对应小节脚本>     # 脚本与正文的对应关系见各章节 RE
 
 - 各章节项目零依赖，无需 `npm install`；每个脚本对应的小节与运行命令见各章节 README 的脚本清单。
 - 新增脚本时必须同步两处：工程 README 的脚本清单、`package.json` 的 `scripts`。
+
+python 模块下的配套代码同样**一个章节一个工程**，用 uv 管理运行环境，每个试验脚本都注册成入口点，用 `uv run <脚本名>` 执行（对应 node 侧的 `npm run xxx`）：
+
+```bash
+cd "python/Python 基础/code/初识 Python"
+uv run hello       # 脚本与正文的对应关系见各章节 README 的脚本清单
+```
+
+- Python 基础与 Python 进阶各章节零第三方依赖，`pyproject.toml` 只声明 `requires-python` 与 `[project.scripts]`；FastAPI 整板块共用一个服务工程，依赖写在 `dependencies` 里。
+- 首次运行 `uv run` 会在工程内创建 `.venv/`（已加入 `.gitignore`），无需手工 `pip install`。
+- FastAPI 服务启动方式见 `python/FastAPI/基础知识/总纲与运行过程.md` 的「启动」段（`uv run uvicorn app.main:app --reload`）。
 
 ## 内容规范
 

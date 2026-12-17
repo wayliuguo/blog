@@ -1,0 +1,21 @@
+[project]
+name = "python-basic-functions-modules"
+version = "0.1.0"
+description = "Python 基础 -《函数与模块》配套试验"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+functions = "demos.functions:main"
+args = "demos.args:main"
+scope = "demos.scope:main"
+modules = "demos.modules:main"
+entrypoint = "demos.entrypoint:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "demos"
+module-root = "src"

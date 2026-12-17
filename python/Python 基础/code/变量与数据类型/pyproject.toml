@@ -1,0 +1,20 @@
+[project]
+name = "python-basic-variables"
+version = "0.1.0"
+description = "Python 基础 -《变量与数据类型》配套试验"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+variables = "demos.variables:main"
+convert = "demos.convert:main"
+strings = "demos.strings:main"
+references = "demos.references:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "demos"
+module-root = "src"

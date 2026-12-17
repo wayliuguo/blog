@@ -15,6 +15,11 @@ export default [
         activeMatch: '/node/'
     },
     {
+        text: 'Python',
+        link: '/python/Python%20基础/初识%20Python',
+        activeMatch: '/python/'
+    },
+    {
         text: '面试',
         link: '/interview/反问面试官',
         activeMatch: '/interview/'

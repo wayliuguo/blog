@@ -1,0 +1,22 @@
+[project]
+name = "python-basic-data-structures"
+version = "0.1.0"
+description = "Python 基础 -《常用数据结构》配套试验"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+list-ops = "demos.list_ops:main"
+str-methods = "demos.str_methods:main"
+set-ops = "demos.set_ops:main"
+dict-ops = "demos.dict_ops:main"
+slicing = "demos.slicing:main"
+comprehension = "demos.comprehension:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "demos"
+module-root = "src"

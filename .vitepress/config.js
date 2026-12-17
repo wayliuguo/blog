@@ -1,6 +1,7 @@
 import frontend from './config/frontend'
 import nav from './config/nav'
 import node from './config/node'
+import python from './config/python'
 import ai from './config/ai'
 import interview from './config/interview'
 
@@ -21,6 +22,7 @@ module.exports = {
         sidebar: {
             '/frontend/': frontend,
             '/node/': node,
+            '/python/': python,
             '/ai': ai,
             '/interview/': interview
         },

@@ -13,3 +13,7 @@ dist/
 .vitepress/build-*.log
 .workbuddy/tmp/
 .trae-html-share-packages/
+# Python 配套代码
+__pycache__/
+*.py[cod]
+.venv/

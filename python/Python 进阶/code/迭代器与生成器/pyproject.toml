@@ -1,0 +1,19 @@
+[project]
+name = "python-advanced-iterators"
+version = "0.1.0"
+description = "Python 进阶 -《迭代器与生成器》试验脚本"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+iterators = "demos.iterators:main"
+generators = "demos.generators:main"
+memory = "demos.memory:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "demos"
+module-root = "src"

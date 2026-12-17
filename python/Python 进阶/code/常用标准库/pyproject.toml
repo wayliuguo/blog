@@ -1,0 +1,21 @@
+[project]
+name = "python-advanced-stdlib"
+version = "0.1.0"
+description = "Python 进阶 -《常用标准库》试验脚本"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+pathlib = "demos.pathlib_demo:main"
+json = "demos.json_demo:main"
+datetime = "demos.datetime_demo:main"
+logging = "demos.logging_demo:main"
+regex = "demos.regex_demo:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "demos"
+module-root = "src"

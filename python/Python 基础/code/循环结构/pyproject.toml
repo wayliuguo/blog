@@ -1,0 +1,22 @@
+[project]
+name = "python-basic-loops"
+version = "0.1.0"
+description = "Python 基础 -《循环结构》配套试验"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+for-basic = "demos.for_basic:main"
+traverse = "demos.traverse:main"
+while-basic = "demos.while_basic:main"
+break-continue = "demos.break_continue:main"
+loop-else = "demos.loop_else:main"
+nested = "demos.nested:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "demos"
+module-root = "src"
