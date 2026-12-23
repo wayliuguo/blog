@@ -7,6 +7,14 @@ export default [
                 link: '/ai/mattpocock'
             },
             {
+                text: 'pstack',
+                link: '/ai/pstack'
+            },
+            {
+                text: '问题&总结',
+                link: '/ai/问题&总结'
+            },
+            {
                 text: 'Agent',
                 collapsed: false,
                 items: [
