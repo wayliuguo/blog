@@ -131,9 +131,8 @@ function fn(): void {
 - 坑
 
   - 数字枚举可以接收任意 number，类型校验失效
-  - 数字枚举双向反向映射，产物多出运行时对象
-  - 字符串枚举主坑只有：存在运行时代码，不是纯类型
-
+  - 存在运行时代码，不是纯类型
+  
   ```
   enum Status {
     Success = 1,
@@ -148,7 +147,7 @@ function fn(): void {
       Status[Status["Fail"] = 2] = "Fail";
   })(Status || (Status = {}));
   ```
-
+  
 - 优先使用 as const + 字面量联合
 
   ```
@@ -199,7 +198,7 @@ function fn(): void {
 
 - 解决问题：
   - 泛型是把类型参数化，用来写通用函数、通用类型
-  - 解决any丢失类型信息的问题，让入参和返回值的类型保持关联
+  - 让入参和返回值的类型保持关联
 
 - 泛型约束
   - 用 extends 限制泛型参数能传入什么类型
@@ -307,6 +306,18 @@ getProp(user, 'xxx')  // ❌ 自动拦截不存在的key
   ```
 
 ### 11. 手写常见内置工具类型
+
+- Partial：所有属性变为可选
+- Required：移除可选修饰符，全部属性必选
+- Readonly：所有属性加上 readonly 只读
+- Pick：挑选指定一组key，生成新类型
+- Omit：剔除指定key，剩余属性组成新类型
+- Exclude：从联合类型中剔除匹配的类型
+- Extract：保留联合里匹配的类型，其余丢掉
+- Record：用联合作为key，统一设置value类型
+-  ReturnType：提取函数的返回值类型
+- Awaited：递归解开Promise嵌套，拿到最终resolve值类型
+- InstanceType：获取构造函数实例的类型
 
 ```
 // 1. Partial：所有属性变为可选

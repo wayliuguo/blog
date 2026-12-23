@@ -1,7 +1,7 @@
 export default [
     {
         text: 'AI',
-        link: '/ai/coding-agent/claudeCode',
+        link: '/ai/agent/初识智能体',
         activeMatch: '/ai/'
     },
     {
@@ -13,11 +13,6 @@ export default [
         text: 'Node 后端',
         link: '/node/运行环境/Node.js 是什么',
         activeMatch: '/node/'
-    },
-    {
-        text: 'Python',
-        link: '/python/Python%20基础/初识%20Python',
-        activeMatch: '/python/'
     },
     {
         text: '面试',

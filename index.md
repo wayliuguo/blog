@@ -8,5 +8,5 @@ hero:
     actions:
         - theme: brand
           text: 😊快速开始
-          link: /ai/coding-agent/claudeCode
+          link: /ai/agent/初识智能体
 ---

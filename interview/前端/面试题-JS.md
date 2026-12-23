@@ -222,7 +222,7 @@ Object.is(+0, -0)    // false
 
    - 每个构造函数都有`prototype`属性，指向它的原型对象
    - 通过`new`创建对象实例时，实例的内部`__proto__`指向这个构造函数的`prototype`
-   - 原型对象本身也是对象，也可以通过`__prototype`指向它对应的原型对象，层层往上，到`Object.prototype`，直到null
+   - 原型对象本身也是对象，也可以通过`__proto__`指向它对应的原型对象，层层往上，到`Object.prototype`，直到null
 2. 作用
    - 实现属性和方法共享：多个实例共用原型上的方法和属性，不需要每个实例都复制一篇，节省内存
    - 实现继承：JS 基于原型继承，让对象可以复用另一个对象的属性、能力
@@ -277,8 +277,10 @@ Object.is(+0, -0)    // false
     await b()
     console.log('a-2')       // 微任务
   }
-  async function b() { console.log('b') }
-  setTimeout(() => console.log('timeout'), 0)
+  async function b() {
+    console.log('b') 
+    setTimeout(() => console.log('timeout'), 0)
+  }
   a()
   console.log('sync')
   // a-1 → b → sync → a-2 → timeout
@@ -320,11 +322,14 @@ Object.is(+0, -0)    // false
     let last = 0
     return function (...args) {
       const now = Date.now()
-      if (now - last >= wait) { last = now; fn.apply(this, args) }
+      if (now - last >= wait) {
+          last = now;
+          fn.apply(this, args) 
+      }
     }
   }
   ```
-
+  
   
 
 ### 18. DOM 事件流是什么？事件委托的原理与优缺点？
