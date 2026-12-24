@@ -75,3 +75,17 @@
 - 图片资源存放在 `assets/` 中，并通过相对路径引用。
 - 示例项目不会作为主站的一部分被统一 lint 或 build，应将其视为独立代码库。
 - `commit-msg` hook 当前未启用，如需启用，可取消 `.husky/commit-msg` 中对应配置的注释。
+
+## Agent skills
+
+### Issue tracker
+
+Issues 与 specs 以 Markdown 文件存放在本仓库 `.scratch/<feature>/` 目录下。见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+使用默认五个标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+Single-context（根目录 `GLOSSARY.md` + `docs/adr/`）。见 `docs/agents/domain.md`。
