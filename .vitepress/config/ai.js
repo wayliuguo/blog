@@ -21,6 +21,10 @@ export default [
                     {
                         text: '初识智能体',
                         link: '/ai/agent/初识智能体'
+                    },
+                    {
+                        text: '智能体经典范式构建',
+                        link: '/ai/agent/智能体经典范式构建'
                     }
                 ]
             }

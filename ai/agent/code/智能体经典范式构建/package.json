@@ -1,0 +1,16 @@
+{
+  "name": "agent-paradigms",
+  "version": "0.1.0",
+  "description": "智能体三种经典范式：ReAct / Plan-and-Solve / Reflection",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "react": "node --env-file=.env react.js",
+    "plan": "node --env-file=.env plan-and-solve.js",
+    "reflection": "node --env-file=.env reflection.js"
+  },
+  "dependencies": {
+    "@tavily/core": "^1.1.0",
+    "openai": "^7.82.1"
+  }
+}
