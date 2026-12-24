@@ -1,0 +1,14 @@
+{
+  "name": "travel-agent",
+  "version": "0.1.0",
+  "description": "最小 ReAct 智能体：智能旅行助手",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env main.js"
+  },
+  "dependencies": {
+    "@tavily/core": "^1.1.0",
+    "openai": "^7.82.1"
+  }
+}

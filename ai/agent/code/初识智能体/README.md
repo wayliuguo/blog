@@ -1,26 +1,27 @@
 # 初识智能体 · 配套代码
 
-基于 uv 管理的最小 ReAct 智能体（智能旅行助手）。
+基于 Node.js（ESM）的最小 ReAct 智能体（智能旅行助手）。
 
 ## 目录结构
 
 ```
 初识智能体/
-├── pyproject.toml      # 依赖与入口声明
-├── uv.lock             # 依赖锁文件
-├── .python-version     # 3.12
+├── package.json        # 依赖与启动脚本声明
+├── package-lock.json   # 依赖锁文件
 ├── .env.example        # 配置模板
-├── main.py             # 指令模板 + LLM 客户端 + 配置 + 行动循环
-└── tools.py            # get_weather / get_attraction 两个工具
+├── main.js             # 指令模板 + LLM 客户端 + 配置 + 行动循环
+└── tools.js            # getWeather / getAttraction 两个工具
 ```
 
 ## 脚本清单
 
 | 入口 | 作用 |
 |:---|:---|
-| `main.py` | 读取 `.env` → 装配工具与 LLM → 运行完整旅行助手循环 |
+| `main.js` | 读取 `.env` → 装配工具与 LLM → 运行完整旅行助手循环 |
 
 ## 启动
+
+依赖 Node.js 20.6+（内置 `fetch` 与 `--env-file`）。
 
 复制配置模板并填写密钥：
 
@@ -37,8 +38,8 @@ cp .env.example .env
 安装依赖并运行：
 
 ```bash
-uv sync
-uv run python main.py
+npm install
+npm start
 ```
 
 成功运行时会看到三轮循环：`get_weather(city="北京")` → `get_attraction(city="北京", weather="Sunny")` → `Finish[...]`。
