@@ -1,0 +1,16 @@
+{
+  "name": "agent-frameworks",
+  "version": "0.1.0",
+  "description": "智能体框架开发实践：LangGraph 的 Node 示例（AutoGen / AgentScope / CAMEL 见 python 目录）",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "langgraph": "node --env-file=.env langgraph-assistant.js"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.5.7",
+    "@langchain/langgraph": "^1.8.2",
+    "@tavily/core": "^1.1.0",
+    "openai": "^7.82.1"
+  }
+}

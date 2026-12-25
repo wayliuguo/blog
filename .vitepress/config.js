@@ -11,6 +11,12 @@ module.exports = {
     // code/ 下是配套示例代码，不是站点页面，排除出页面集合
     // 根目录的 code/ 与各模块目录内的 code/（如 node/运行环境/code/）都要排除
     srcExclude: ['**/node_modules/**', '**/dist/**', 'code/**', '**/code/**'],
+    vite: {
+        optimizeDeps: {
+            // 默认会扫描根目录下所有 html，误扫到 code/ 下独立示例工程（依赖未装在博客根目录）
+            entries: ['.vitepress/theme/index.js']
+        }
+    },
     themeConfig: {
         lastUpdated: '最后更新时间',
         docsDir: 'docs',

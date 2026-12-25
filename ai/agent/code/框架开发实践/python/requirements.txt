@@ -1,0 +1,9 @@
+# AutoGen
+autogen-agentchat==0.7.4
+autogen-ext[openai]==0.7.4
+# AgentScope
+agentscope==1.0.2
+# CAMEL
+camel-ai==0.2.75
+# 通用
+python-dotenv>=1.0.0

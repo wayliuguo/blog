@@ -25,6 +25,10 @@ export default [
                     {
                         text: '智能体经典范式构建',
                         link: '/ai/agent/智能体经典范式构建'
+                    },
+                    {
+                        text: '框架开发实践',
+                        link: '/ai/agent/框架开发实践'
                     }
                 ]
             }
